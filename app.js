@@ -22,6 +22,10 @@ const sesiOptions = v => [
   ['menengah', '🎓 Sekolah Menengah'], ['kongsi', '🔁 Kongsi (semua sesi)']
 ].map(([k, t]) => `<option value="${k}" ${String(v) === k ? 'selected' : ''}>${t}</option>`).join('');
 
+const isGelap = () => document.documentElement.dataset.tema === 'gelap';
+const temaBtn = () => `<button class="icon-btn" data-act="tema" aria-label="Tukar tema" title="Tukar tema">${isGelap() ? '☀️' : '🌙'}</button>`;
+const tahunSelect = () => `<select data-change="tahun" aria-label="Tahun">${yearsList().map(y => `<option value="${y}" ${Number(y) === Number(state.tahun) ? 'selected' : ''}>${y}</option>`).join('')}</select>`;
+
 const state = {
   session: null,
   booting: true,
@@ -150,89 +154,114 @@ function loginHTML() {
       <button class="btn primary big">Masuk</button>
     </form>
     ${state.error ? `<p class="err">${esc(state.error)}</p>` : ''}
-  </div></div>`;
+  </div>
+  <p class="auth-foot">🤍 Suami isteri · satu akaun · data dikongsi</p>
+  </div>`;
 }
 
-function header(title, backAct) {
+function header(title, backAct, opts) {
+  const o = opts || {};
   return `<header class="top">
-    ${backAct ? `<button class="icon-btn" data-act="${backAct}" aria-label="Kembali">←</button>` : ''}
+    ${backAct ? `<button class="icon-btn back" data-act="${backAct}" aria-label="Kembali">←</button>` : `<span class="brand-badge">${o.badge || '🏫'}</span>`}
     <div class="brand">${esc(title)}</div>
     <div class="top-actions">
-      <select data-change="tahun" aria-label="Tahun">
-        ${yearsList().map(y => `<option value="${y}" ${Number(y) === Number(state.tahun) ? 'selected' : ''}>${y}</option>`).join('')}
-      </select>
+      ${o.tahun === false ? '' : tahunSelect()}
+      ${o.tema === false ? '' : temaBtn()}
     </div>
   </header>`;
 }
+
+/* Hero ungu: jumlah keseluruhan + progress + pecahan sesi */
+function heroHTML(g, y, opts) {
+  const o = opts || {};
+  const p = pct(g.dibayar, g.total);
+  return `<div class="hero grand">
+    <span class="hero-kicker">${esc(o.kicker || 'Jumlah semua anak')} · ${y}</span>
+    <div class="hero-big">${rm(g.total)}</div>
+    <div class="hero-prog">
+      <div class="progress"><i style="width:${p}%"></i></div>
+      <span class="hero-pct">${p}% dibayar</span>
+    </div>
+    <div class="hero-nums">
+      <div><small>Dah bayar</small><b>${rm(g.dibayar)}</b></div>
+      <div><small>Baki</small><b>${rm(g.baki)}</b></div>
+    </div>
+    <div class="hero-sesi">
+      <div class="hs"><small>🏫 Kebangsaan</small><b>${rm(g.pagi)}</b></div>
+      <div class="hs"><small>🕌 Agama</small><b>${rm(g.agama)}</b></div>
+      <div class="hs"><small>🎓 Menengah</small><b>${rm(g.menengah)}</b></div>
+    </div>
+    <div class="hero-mix">
+      <span>Yuran <b>${rm(g.yuran)}</b></span>
+      <span>Barang <b>${rm(g.barang)}</b></span>
+      ${o.kongsi ? `<span class="kongsi-tag">🔁 Kongsi ${rm(g.kongsi)}</span>` : ''}
+    </div>
+    <div class="hero-note">${o.kongsi ? 'Kebangsaan + Agama + Menengah boleh lebih besar daripada Jumlah kerana 🔁 Kongsi dikira sekali sahaja.' : '🔁 Item Kongsi (cth: kasut) masuk semua sesi tetapi dikira sekali dalam Jumlah.'}</div>
+  </div>`;
+}
 function homeHTML() {
   const g = grandSummary(state.tahun);
-  const p = pct(g.dibayar, g.total);
   const cards = state.children.map(c => {
     const s = childSummary(c.id, state.tahun);
     const prog = pct(s.dibayar, s.total);
     const chips = [
-      c.darjah_pagi ? `<span class="chip">🏫 ${esc(c.darjah_pagi)}${c.sekolah_pagi ? ' · ' + esc(c.sekolah_pagi) : ''}</span>` : '',
-      c.darjah_agama ? `<span class="chip">🕌 ${esc(c.darjah_agama)}${c.sekolah_agama ? ' · ' + esc(c.sekolah_agama) : ''}</span>` : '',
-      c.darjah_menengah ? `<span class="chip">🎓 ${esc(c.darjah_menengah)}${c.sekolah_menengah ? ' · ' + esc(c.sekolah_menengah) : ''}</span>` : ''
+      c.darjah_pagi ? `<span class="chip c-pagi">🏫 ${esc(c.darjah_pagi)}${c.sekolah_pagi ? ' · ' + esc(c.sekolah_pagi) : ''}</span>` : '',
+      c.darjah_agama ? `<span class="chip c-agama">🕌 ${esc(c.darjah_agama)}${c.sekolah_agama ? ' · ' + esc(c.sekolah_agama) : ''}</span>` : '',
+      c.darjah_menengah ? `<span class="chip c-menengah">🎓 ${esc(c.darjah_menengah)}${c.sekolah_menengah ? ' · ' + esc(c.sekolah_menengah) : ''}</span>` : ''
     ].filter(Boolean).join('');
+    const awal = String(c.nama || '?').trim().charAt(0) || '?';
     return `<button class="card child" data-act="open-child" data-id="${c.id}">
-      <div class="name-row"><span class="name">${esc(c.nama)}</span></div>
-      ${chips ? `<div class="name-row" style="margin-top:6px">${chips}</div>` : ''}
-      <div class="mini4">
-        <div class="m"><small>🏫 Kebangsaan</small><b>${rm(s.pagi)}</b></div>
-        <div class="m"><small>🕌 Agama</small><b>${rm(s.agama)}</b></div>
-        <div class="m"><small>🎓 Menengah</small><b>${rm(s.menengah)}</b></div>
-        <div class="m"><small>Jumlah</small><b>${rm(s.total)}</b></div>
+      <div class="child-head">
+        <span class="avatar">${esc(awal)}</span>
+        <div class="child-id">
+          <span class="name">${esc(c.nama)}</span>
+          ${chips ? `<div class="chips">${chips}</div>` : ''}
+        </div>
+        <span class="chev">›</span>
       </div>
-      <div class="progress"><i style="width:${prog}%"></i></div>
+      <div class="mini4">
+        <div class="m m-pagi"><small>🏫 Kebangsaan</small><b>${rm(s.pagi)}</b></div>
+        <div class="m m-agama"><small>🕌 Agama</small><b>${rm(s.agama)}</b></div>
+        <div class="m m-menengah"><small>🎓 Menengah</small><b>${rm(s.menengah)}</b></div>
+        <div class="m m-total"><small>Jumlah</small><b>${rm(s.total)}</b></div>
+      </div>
+      <div class="prog-row"><div class="progress"><i style="width:${prog}%"></i></div><span>${prog}%</span></div>
       <div class="foot">
         <span>Dah bayar ${rm(s.dibayar)}</span>
-        <span>Baki: <b class="${s.baki > 0 ? 'red' : 'green'}">${rm(s.baki)}</b></span>
+        <span>Baki: <b class="${s.baki > 0 ? 'red' : (s.total > 0 ? 'green' : '')}">${rm(s.baki)}</b></span>
       </div>
+      ${s.baki === 0 && s.total > 0 ? '<div style="margin-top:9px"><span class="lunas">✓ Lunas</span></div>' : ''}
     </button>`;
   }).join('');
 
-  return `${header('🏫 Kos Sekolah')}
+  return `${header('Kos Sekolah')}
   <main>
-    <div class="card grand">
-      <div class="g-top">
-        <div><small>Jumlah semua anak · ${state.tahun}</small><div class="g-big">${rm(g.total)}</div></div>
-      </div>
-      <div class="g-sub">
-        <span>Dah bayar <b class="green">${rm(g.dibayar)}</b></span>
-        <span>Baki <b class="${g.baki > 0 ? 'red' : 'green'}">${rm(g.baki)}</b></span>
-      </div>
-      <div class="progress"><i style="width:${p}%"></i></div>
-      <div class="g-sub" style="margin-top:8px">
-        <span>Yuran <b>${rm(g.yuran)}</b></span>
-        <span>Barang <b>${rm(g.barang)}</b></span>
-      </div>
-      <div class="g-sub">
-        <span>🏫 Kebangsaan <b>${rm(g.pagi)}</b></span>
-        <span>🕌 Agama <b>${rm(g.agama)}</b></span>
-        <span>🎓 Menengah <b>${rm(g.menengah)}</b></span>
-      </div>
-    </div>
+    ${heroHTML(g, state.tahun)}
 
     <div class="sec-title">Anak-anak</div>
     ${(() => {
       if (g.total > 0 || !state.items.length) return '';
       const lain = [...new Set(state.items.map(i => Number(i.tahun)))].filter(y => y && y !== Number(state.tahun)).sort((a, b) => b - a);
       if (!lain.length) return '';
-      return `<div class="card" style="padding:12px 14px; background:#fff8e6; border-color:#f0d9a8">
+      return `<div class="card" style="padding:12px 14px; background:var(--amber-bg); border-color:transparent; margin-bottom:10px">
         <b>Tiada rekod untuk tahun ${state.tahun}.</b>
         <div class="muted" style="margin-top:4px">Ada rekod dalam tahun ${lain.join(', ')}. Tukar tahun di penjuru atas untuk lihat.</div>
       </div>`;
     })()}
     <div class="row-gap">
-      ${cards || '<div class="card center muted" style="padding:22px">Belum ada anak.<br>Tekan “Tambah anak” di bawah.</div>'}
+      ${cards || '<div class="card center muted" style="padding:24px">Belum ada anak.<br>Tekan “+ Tambah anak” di bawah.</div>'}
     </div>
     <div style="height:14px"></div>
     <button class="btn primary big" data-act="new-child">+ Tambah anak</button>
-    <button class="btn" data-act="ringkasan">📊 Ringkasan ${state.tahun}</button>
-    <button class="btn" data-act="katalog">📋 Senarai Harga (anggaran)</button>
-    <button class="btn" data-act="export">⬇️ Eksport CSV (${state.tahun})</button>
-    <button class="btn primary" data-act="pdf">🧾 PDF — Kongsi / Simpan (${state.tahun})</button>
+
+    <div class="sec-title">Tindakan pantas</div>
+    <div class="qa-grid">
+      <button class="qa" data-act="ringkasan"><span class="qa-ico qa-1">📊</span><span><b>Ringkasan</b><small>${state.tahun}</small></span></button>
+      <button class="qa" data-act="katalog"><span class="qa-ico qa-2">📋</span><span><b>Senarai Harga</b><small>anggaran</small></span></button>
+      <button class="qa" data-act="export"><span class="qa-ico qa-3">📥</span><span><b>Eksport CSV</b><small>${state.tahun}</small></span></button>
+      <button class="qa" data-act="pdf"><span class="qa-ico qa-4">🧾</span><span><b>PDF</b><small>kongsi / simpan</small></span></button>
+    </div>
+    <div style="height:10px"></div>
     <button class="btn ghost" data-act="logout">Keluar</button>
   </main>`;
 }
@@ -271,18 +300,19 @@ function childHTML() {
   const baki = Math.max(0, jum - byr);
 
   return `<header class="top">
-    <button class="icon-btn" data-act="home" aria-label="Kembali">←</button>
+    <button class="icon-btn back" data-act="home" aria-label="Kembali">←</button>
     <div class="brand">${esc(c.nama)}</div>
     <div class="top-actions">
-      <select data-change="tahun" aria-label="Tahun">
-        ${yearsList().map(y => `<option value="${y}" ${Number(y) === Number(state.tahun) ? 'selected' : ''}>${y}</option>`).join('')}
-      </select>
+      ${tahunSelect()}
       <button class="icon-btn" data-act="edit-child" aria-label="Edit anak">✏️</button>
     </div>
   </header>
   <main>
     <div class="tabs">
-      ${SESI_TABS.map(k => `<button class="tab ${tab === k ? 'active' : ''}" data-act="tab" data-tab="${k}">${SESI[k].icon} ${SESI[k].short}</button>`).join('')}
+      ${SESI_TABS.map(k => {
+        const n = sortedItems(c.id, state.tahun, k).length;
+        return `<button class="tab ${tab === k ? 'active' : ''}" data-act="tab" data-tab="${k}"><span class="tab-ico">${SESI[k].icon}</span><span>${SESI[k].short}</span>${n ? `<span class="tab-n">${n}</span>` : ''}</button>`;
+      }).join('')}
     </div>
 
     <div class="strip">
@@ -292,10 +322,10 @@ function childHTML() {
     </div>
 
     <div class="sec-title">${sesiLabel(tab)} · ${state.tahun}</div>
-    ${list.map(itemRowHTML).join('') || `<div class="card center muted" style="padding:20px">Belum ada item untuk ${SESI[tab].label.toLowerCase()}.<br>Tekan “Tambah item”.</div>`}
+    ${list.map(itemRowHTML).join('') || `<div class="card center muted" style="padding:22px">Belum ada item untuk ${SESI[tab].label.toLowerCase()}.<br>Tekan “+ Tambah item” di bawah.</div>`}
     <div style="height:12px"></div>
     <button class="btn primary big" data-act="new-item">+ Tambah item (${SESI[tab].short})</button>
-    <button class="btn" data-act="pakej">📋 Tambah pakej dari Senarai Harga</button>
+    <button class="btn soft" data-act="pakej">📋 Tambah pakej dari Senarai Harga</button>
     <p class="note">🔁 Item “Kongsi” (contoh: kasut sekolah) dipapar dalam semua tab, tapi dalam jumlah keseluruhan ia dikira <b>sekali</b> sahaja.</p>
   </main>`;
 }
@@ -303,56 +333,40 @@ function childHTML() {
 function ringkasanHTML() {
   const y = state.tahun;
   const g = grandSummary(y);
-  const rows = state.children.map(c => {
+  const cards = state.children.map(c => {
     const s = childSummary(c.id, y);
-    return `<tr>
-      <td>${esc(c.nama)}</td>
-      <td>${rm(s.pagi)}</td>
-      <td>${rm(s.agama)}</td>
-      <td>${rm(s.menengah)}</td>
-      <td><b>${rm(s.total)}</b></td>
-      <td class="green">${rm(s.dibayar)}</td>
-      <td class="${s.baki > 0 ? 'red' : 'green'}">${rm(s.baki)}</td>
-    </tr>`;
+    const awal = String(c.nama || '?').trim().charAt(0) || '?';
+    return `<div class="card">
+      <div class="child-head">
+        <span class="avatar">${esc(awal)}</span>
+        <div class="child-id"><span class="name">${esc(c.nama)}</span></div>
+      </div>
+      <div class="ring-3">
+        <div><small>Jumlah</small><b>${rm(s.total)}</b></div>
+        <div><small>Dibayar</small><b class="${s.dibayar > 0 ? 'green' : ''}">${rm(s.dibayar)}</b></div>
+        <div><small>Baki</small><b class="${s.baki > 0 ? 'red' : (s.total > 0 ? 'green' : '')}">${rm(s.baki)}</b></div>
+      </div>
+      <div class="ring-sesi">
+        <span class="chip c-pagi">🏫 Kebangsaan ${rm(s.pagi)}</span>
+        <span class="chip c-agama">🕌 Agama ${rm(s.agama)}</span>
+        <span class="chip c-menengah">🎓 Menengah ${rm(s.menengah)}</span>
+      </div>
+    </div>`;
   }).join('');
 
-  return `<header class="top">
-    <button class="icon-btn" data-act="home" aria-label="Kembali">←</button>
-    <div class="brand">📊 Ringkasan ${y}</div>
-    <div class="top-actions"></div>
-  </header>
+  return `${header('Ringkasan ' + y, 'home', { badge: '📊', tahun: false })}
   <main>
-    <div class="card grand">
-      <small>Jumlah keseluruhan · ${y}</small>
-      <div class="g-big">${rm(g.total)}</div>
-      <div class="g-sub">
-        <span>Dah bayar <b class="green">${rm(g.dibayar)}</b></span>
-        <span>Baki <b class="${g.baki > 0 ? 'red' : 'green'}">${rm(g.baki)}</b></span>
-      </div>
-      <div class="progress"><i style="width:${pct(g.dibayar, g.total)}%"></i></div>
-      <div class="g-sub" style="margin-top:8px">
-        <span>Yuran <b>${rm(g.yuran)}</b></span>
-        <span>Barang <b>${rm(g.barang)}</b></span>
-      </div>
-      <div class="g-sub">
-        <span>🏫 Kebangsaan <b>${rm(g.pagi)}</b></span>
-        <span>🕌 Agama <b>${rm(g.agama)}</b></span>
-        <span>🎓 Menengah <b>${rm(g.menengah)}</b></span>
-        <span>🔁 Kongsi <b>${rm(g.kongsi)}</b></span>
-      </div>
-    </div>
+    ${heroHTML(g, y, { kicker: 'Jumlah keseluruhan', kongsi: true })}
 
     <div class="sec-title">Pecahan per anak · ${y}</div>
-    <div class="card" style="padding:8px 10px; overflow-x:auto">
-      <table class="tbl">
-        <thead><tr><th>Anak</th><th>🏫 Keb.</th><th>🕌 Agama</th><th>🎓 Menengah</th><th>Jumlah</th><th>Dibayar</th><th>Baki</th></tr></thead>
-        <tbody>${rows || '<tr><td colspan="7" class="muted center">Tiada data</td></tr>'}</tbody>
-        <tfoot><tr><td>Jumlah</td><td>${rm(g.pagi)}</td><td>${rm(g.agama)}</td><td>${rm(g.menengah)}</td><td>${rm(g.total)}</td><td class="green">${rm(g.dibayar)}</td><td class="${g.baki > 0 ? 'red' : 'green'}">${rm(g.baki)}</td></tr></tfoot>
-      </table>
+    <div class="row-gap">
+      ${cards || '<div class="card center muted" style="padding:22px">Belum ada anak.</div>'}
     </div>
     <p class="note">Nota: “Kebangsaan + Agama + Menengah” boleh lebih besar daripada “Jumlah” kerana item <b>🔁 Kongsi</b> (contoh: kasut sekolah) masuk dalam setiap lajur, tetapi dikira sekali sahaja dalam Jumlah.</p>
-    <button class="btn" data-act="export">⬇️ Eksport CSV (${y})</button>
-    <button class="btn primary" data-act="pdf">🧾 PDF — Kongsi / Simpan (${y})</button>
+    <div class="qa-grid">
+      <button class="qa" data-act="export"><span class="qa-ico qa-3">📥</span><span><b>Eksport CSV</b><small>${y}</small></span></button>
+      <button class="qa" data-act="pdf"><span class="qa-ico qa-4">🧾</span><span><b>PDF</b><small>kongsi / simpan</small></span></button>
+    </div>
   </main>`;
 }
 
@@ -579,12 +593,13 @@ function muatTurunCSV(nama, teks) {
 
 /* ---------------- Senarai Harga (katalog) ---------------- */
 function katRowHTML(k) {
-  return `<div class="item" style="border-left-color:#c7d3e4" data-act="edit-kat" data-id="${k.id}">
+  const warna = SESI[k.sesi] ? `var(--${k.sesi})` : 'var(--line)';
+  return `<div class="item" style="border-left-color:${warna}" data-act="edit-kat" data-id="${k.id}">
       <div class="it-main">
         <div class="it-name">${esc(k.nama)} ${badgesOf(k)}</div>
         <div class="it-sub">${num(k.kuantiti)} × ${rm(k.harga)}</div>
       </div>
-      <div class="it-right"><b>${rm(itemTotal(k))}</b></div>
+      <div class="it-right"><b>${rm(itemTotal(k))}</b><br><span class="it-edit">✏️ Ubah</span></div>
     </div>`;
 }
 
@@ -594,16 +609,14 @@ function katalogHTML() {
     const items = list.filter(k => k.sesi === key);
     if (!items.length) return '';
     const tot = items.reduce((s, k) => s + itemTotal(k), 0);
-    return `<div class="sec-title">${sesiLabel(key)} · <span style="color:var(--primary)">${rm(tot)}</span></div>${items.map(katRowHTML).join('')}`;
+    return `<div class="sec-title"><span class="kat-dot dot-${key}"></span>${sesiLabel(key)}<span class="kat-jum">${rm(tot)}</span></div>${items.map(katRowHTML).join('')}`;
   }).join('');
+  const jumSemua = list.reduce((s, k) => s + itemTotal(k), 0);
 
-  return `<header class="top">
-    <button class="icon-btn" data-act="home" aria-label="Kembali">←</button>
-    <div class="brand">📋 Senarai Harga</div>
-    <div class="top-actions"></div>
-  </header>
+  return `${header('Senarai Harga', 'home', { badge: '📋', tahun: false })}
   <main>
     <p class="note" style="margin-top:0">Harga di sini ialah <b>anggaran</b>. Tekan mana-mana item untuk ubah harga atau kuantiti bila kau tahu harga sebenar. Lepas tu, dalam skrin anak, tekan <b>📋 Tambah pakej</b> — semua item masuk sendiri dengan harga ini dan terus dikira.</p>
+    ${list.length ? `<div class="kat-jumlah"><span>Jumlah semua (${list.length} item)</span><b>${rm(jumSemua)}</b></div>` : ''}
     ${rows || '<div class="card center muted" style="padding:20px">Senarai harga kosong.</div>'}
     <div style="height:12px"></div>
     <button class="btn primary big" data-act="new-kat">+ Tambah item senarai harga</button>
@@ -660,7 +673,7 @@ function pakejHTML() {
 
 /* ---------------- bottom sheet ---------------- */
 function sheetShell(inner) {
-  return `<div class="sheet-back" data-act="close-sheet"></div><div class="sheet">${inner}</div>`;
+  return `<div class="sheet-back" data-act="close-sheet"></div><div class="sheet"><div class="sheet-grip"></div>${inner}</div>`;
 }
 
 function renderSheet() {
@@ -748,12 +761,14 @@ function itemDetailHTML(it) {
     </div>`).join('') : '<p class="muted" style="font-size:13.5px">Belum ada bayaran.</p>';
 
   return `${sheetHead(it.nama, badgesOf(it))}
-    <div class="stat-line"><span>Jumlah item</span><b>${rm(t)}</b></div>
-    <div class="stat-line"><span>Dah bayar</span><b class="${st === 'siap' ? 'green' : ''}" style="${st === 'siap' ? 'color:var(--green)' : ''}">${rm(p)}</b></div>
-    <div class="stat-line"><span>Baki</span><b style="color:${baki > 0 ? 'var(--red)' : 'var(--green)'}">${rm(baki)}</b></div>
-    ${num(it.kuantiti) !== 1 ? `<div class="stat-line"><span>Kiraan</span><span>${num(it.kuantiti)} × ${rm(it.harga)}</span></div>` : ''}
-    ${it.tarikh_perlu ? `<div class="stat-line"><span>Perlu bayar</span><span>${fmtDate(it.tarikh_perlu)}</span></div>` : ''}
-    ${it.nota ? `<div class="stat-line"><span>Nota</span><span>${esc(it.nota)}</span></div>` : ''}
+    <div class="stat-box">
+      <div class="stat-line"><span>Jumlah harga</span><b>${rm(t)}</b></div>
+      ${num(it.kuantiti) !== 1 ? `<div class="stat-line"><span>Kiraan</span><span>${num(it.kuantiti)} × ${rm(it.harga)}</span></div>` : ''}
+      <div class="stat-line"><span>Dah bayar</span><b style="${st === 'siap' ? 'color:var(--green)' : ''}">${rm(p)}</b></div>
+      <div class="stat-line"><span>Baki</span><b style="color:${baki > 0 ? 'var(--red)' : 'var(--green)'}">${rm(baki)}</b></div>
+      ${it.tarikh_perlu ? `<div class="stat-line"><span>Perlu bayar</span><span>${fmtDate(it.tarikh_perlu)}</span></div>` : ''}
+      ${it.nota ? `<div class="stat-line"><span>Nota</span><span>${esc(it.nota)}</span></div>` : ''}
+    </div>
     <div class="divider"></div>
     <div class="sec-title" style="margin-top:0">Bayaran (${pays.length})</div>
     ${rows}
@@ -822,6 +837,16 @@ document.addEventListener('click', async (e) => {
   const id = el.dataset.id;
 
   if (act === 'close-sheet') { state.sheet = null; renderSheet(); return; }
+
+  if (act === 'tema') {
+    const gelap = !isGelap();
+    if (gelap) document.documentElement.dataset.tema = 'gelap';
+    else delete document.documentElement.dataset.tema;
+    try { localStorage.setItem('kos-tema', gelap ? 'gelap' : 'cerah'); } catch (err) {}
+    const m = document.querySelector('meta[name="theme-color"]');
+    if (m) m.setAttribute('content', gelap ? '#120d22' : '#4c1d95');
+    render(); return;
+  }
 
   if (act === 'logout') { await sb.auth.signOut(); state.session = null; state.sheet = null; state.route = { name: 'home' }; render(); return; }
   if (act === 'retry') { await loadAll(); return; }
