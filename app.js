@@ -1,0 +1,623 @@
+/* ============================================================
+   Kos Sekolah — app.js
+   Rekod yuran & barang persekolahan anak (sekolah pagi + agama)
+   Data: Supabase (jadual fees_children, fees_items, fees_payments)
+   ============================================================ */
+/* global supabase, CONFIG */
+
+const sb = supabase.createClient(CONFIG.supabase.url, CONFIG.supabase.anonKey);
+
+const state = {
+  session: null,
+  booting: true,
+  error: null,
+  children: [],
+  items: [],
+  payments: [],
+  tahun: new Date().getFullYear(),
+  route: { name: 'home' },    // home | child | ringkasan
+  childId: null,
+  tab: 'pagi',                // pagi | agama
+  sheet: null                 // { type, id, prefill }
+};
+
+/* ---------------- helpers ---------------- */
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const num = n => Number(n || 0);
+const rm = n => 'RM ' + num(n).toLocaleString('ms-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const pad2 = n => String(n).padStart(2, '0');
+const todayISO = () => { const d = new Date(); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); };
+const BULAN = ['Jan', 'Feb', 'Mac', 'Apr', 'Mei', 'Jun', 'Jul', 'Ogo', 'Sep', 'Okt', 'Nov', 'Dis'];
+const fmtDate = iso => iso ? (+iso.slice(8, 10)) + ' ' + BULAN[(+iso.slice(5, 7)) - 1] + ' ' + iso.slice(0, 4) : '';
+const pct = (a, b) => b > 0 ? Math.max(0, Math.min(100, Math.round((a / b) * 100))) : 0;
+
+/* ---------------- data calcs ---------------- */
+const childById = id => state.children.find(c => c.id === id) || null;
+const itemById = id => state.items.find(i => i.id === id) || null;
+const paymentsOf = itemId => state.payments.filter(p => p.item_id === itemId);
+const paidOf = itemId => paymentsOf(itemId).reduce((s, p) => s + num(p.jumlah), 0);
+const itemTotal = it => num(it.harga) * num(it.kuantiti);
+
+function itemStatus(it) {
+  const t = itemTotal(it), p = paidOf(it.id);
+  if (p <= 0.005) return 'belum';
+  if (p >= t - 0.005) return 'siap';
+  return 'separa';
+}
+
+function itemsFor(childId, tahun) {
+  return state.items.filter(i => i.child_id === childId && Number(i.tahun) === Number(tahun));
+}
+
+// Ringkasan seorang anak: kongsi masuk pagi & agama, tapi dalam total dikira sekali.
+function childSummary(childId, tahun) {
+  let pagi = 0, agama = 0, kongsi = 0, total = 0, yuran = 0, barang = 0, dibayar = 0, belum = 0;
+  for (const it of itemsFor(childId, tahun)) {
+    const t = itemTotal(it), p = paidOf(it.id);
+    if (it.sesi === 'pagi' || it.sesi === 'kongsi') pagi += t;
+    if (it.sesi === 'agama' || it.sesi === 'kongsi') agama += t;
+    if (it.sesi === 'kongsi') kongsi += t;
+    total += t; dibayar += p;
+    if (it.jenis === 'yuran') yuran += t; else barang += t;
+    if (itemStatus(it) !== 'siap') belum += Math.max(0, t - p);
+  }
+  return { pagi, agama, kongsi, total, yuran, barang, dibayar, baki: Math.max(0, total - dibayar), belum, n: itemsFor(childId, tahun).length };
+}
+
+function grandSummary(tahun) {
+  const g = { pagi: 0, agama: 0, kongsi: 0, total: 0, yuran: 0, barang: 0, dibayar: 0, baki: 0 };
+  for (const c of state.children) {
+    const s = childSummary(c.id, tahun);
+    g.pagi += s.pagi; g.agama += s.agama; g.kongsi += s.kongsi; g.total += s.total;
+    g.yuran += s.yuran; g.barang += s.barang; g.dibayar += s.dibayar; g.baki += s.baki;
+  }
+  return g;
+}
+
+function yearsList() {
+  const nowY = new Date().getFullYear();
+  const set = new Set([nowY, state.tahun]);
+  state.items.forEach(i => set.add(Number(i.tahun)));
+  return [...set].filter(y => y > 2000).sort((a, b) => b - a);
+}
+
+function sortedItems(childId, tahun, tab) {
+  const rank = { belum: 0, separa: 1, siap: 2 };
+  return itemsFor(childId, tahun)
+    .filter(i => i.sesi === tab || i.sesi === 'kongsi')
+    .sort((a, b) =>
+      rank[itemStatus(a)] - rank[itemStatus(b)] ||
+      String(a.tarikh_perlu || '9999').localeCompare(String(b.tarikh_perlu || '9999')) ||
+      num(a.sort_order) - num(b.sort_order) ||
+      String(a.created_at).localeCompare(String(b.created_at)));
+}
+
+/* ---------------- render utama ---------------- */
+function render() {
+  const app = document.getElementById('app');
+  if (state.booting) { app.innerHTML = '<div class="boot"><div class="spinner"></div></div>'; renderSheet(); return; }
+  if (!state.session) { app.innerHTML = loginHTML(); renderSheet(); return; }
+  if (state.error) { app.innerHTML = errorHTML(state.error); renderSheet(); return; }
+
+  if (state.route.name === 'child' && childById(state.childId)) app.innerHTML = childHTML();
+  else if (state.route.name === 'ringkasan') app.innerHTML = ringkasanHTML();
+  else app.innerHTML = homeHTML();
+
+  renderSheet();
+  window.scrollTo(0, 0);
+}
+
+function errorHTML(msg) {
+  return `<div class="auth"><div class="auth-card">
+    <div class="logo">⚠️</div>
+    <h1>Tak boleh buka data</h1>
+    <p class="muted">${esc(msg)}</p>
+    <button class="btn primary" data-act="retry">Cuba lagi</button>
+    <button class="btn ghost" data-act="logout">Keluar</button>
+  </div></div>`;
+}
+
+function loginHTML() {
+  return `<div class="auth"><div class="auth-card">
+    <div class="logo">🏫</div>
+    <h1>Kos Sekolah</h1>
+    <p class="muted">Yuran &amp; barang persekolahan anak — sekolah pagi &amp; sekolah agama.</p>
+    <form data-form="login">
+      <label>E-mel<input name="email" type="email" autocomplete="username" required></label>
+      <label>Kata laluan<input name="password" type="password" autocomplete="current-password" required></label>
+      <button class="btn primary big">Masuk</button>
+    </form>
+    ${state.error ? `<p class="err">${esc(state.error)}</p>` : ''}
+  </div></div>`;
+}
+
+function header(title, backAct) {
+  return `<header class="top">
+    ${backAct ? `<button class="icon-btn" data-act="${backAct}" aria-label="Kembali">←</button>` : ''}
+    <div class="brand">${esc(title)}</div>
+    <div class="top-actions">
+      <select data-change="tahun" aria-label="Tahun">
+        ${yearsList().map(y => `<option value="${y}" ${Number(y) === Number(state.tahun) ? 'selected' : ''}>${y}</option>`).join('')}
+      </select>
+    </div>
+  </header>`;
+}
+
+function homeHTML() {
+  const g = grandSummary(state.tahun);
+  const p = pct(g.dibayar, g.total);
+  const cards = state.children.map(c => {
+    const s = childSummary(c.id, state.tahun);
+    const prog = pct(s.dibayar, s.total);
+    const chips = [
+      c.darjah_pagi ? `<span class="chip">🕗 ${esc(c.darjah_pagi)}${c.sekolah_pagi ? ' · ' + esc(c.sekolah_pagi) : ''}</span>` : '',
+      c.darjah_agama ? `<span class="chip">🕌 ${esc(c.darjah_agama)}${c.sekolah_agama ? ' · ' + esc(c.sekolah_agama) : ''}</span>` : ''
+    ].filter(Boolean).join('');
+    return `<button class="card child" data-act="open-child" data-id="${c.id}">
+      <div class="name-row"><span class="name">${esc(c.nama)}</span></div>
+      ${chips ? `<div class="name-row" style="margin-top:6px">${chips}</div>` : ''}
+      <div class="mini3">
+        <div class="m"><small>🕗 Pagi</small><b>${rm(s.pagi)}</b></div>
+        <div class="m"><small>🕌 Agama</small><b>${rm(s.agama)}</b></div>
+        <div class="m"><small>Jumlah</small><b>${rm(s.total)}</b></div>
+      </div>
+      <div class="progress"><i style="width:${prog}%"></i></div>
+      <div class="foot">
+        <span>Dah bayar ${rm(s.dibayar)}</span>
+        <span>Baki: <b class="${s.baki > 0 ? 'red' : 'green'}">${rm(s.baki)}</b></span>
+      </div>
+    </button>`;
+  }).join('');
+
+  return `${header('🏫 Kos Sekolah')}
+  <main>
+    <div class="card grand">
+      <div class="g-top">
+        <div><small>Jumlah semua anak · ${state.tahun}</small><div class="g-big">${rm(g.total)}</div></div>
+      </div>
+      <div class="g-sub">
+        <span>Dah bayar <b class="green">${rm(g.dibayar)}</b></span>
+        <span>Baki <b class="${g.baki > 0 ? 'red' : 'green'}">${rm(g.baki)}</b></span>
+      </div>
+      <div class="progress"><i style="width:${p}%"></i></div>
+      <div class="g-sub" style="margin-top:8px">
+        <span>Yuran <b>${rm(g.yuran)}</b></span>
+        <span>Barang <b>${rm(g.barang)}</b></span>
+        <span>Pagi <b>${rm(g.pagi)}</b></span>
+        <span>Agama <b>${rm(g.agama)}</b></span>
+      </div>
+    </div>
+
+    <div class="sec-title">Anak-anak</div>
+    <div class="row-gap">
+      ${cards || '<div class="card center muted" style="padding:22px">Belum ada anak.<br>Tekan “Tambah anak” di bawah.</div>'}
+    </div>
+    <div style="height:14px"></div>
+    <button class="btn primary big" data-act="new-child">+ Tambah anak</button>
+    <button class="btn" data-act="ringkasan">📊 Ringkasan ${state.tahun}</button>
+    <button class="btn ghost" data-act="logout">Keluar</button>
+  </main>`;
+}
+
+function badgesOf(it) {
+  return `<span class="tag ${it.jenis}">${it.jenis === 'yuran' ? 'Yuran' : 'Barang'}</span>` +
+    (it.sesi === 'kongsi' ? `<span class="tag kongsi">🔁 Kongsi</span>` : '');
+}
+
+function itemRowHTML(it) {
+  const t = itemTotal(it), st = itemStatus(it), p = paidOf(it.id);
+  const qty = num(it.kuantiti);
+  const overdue = it.tarikh_perlu && st !== 'siap' && it.tarikh_perlu < todayISO();
+  const subParts = [];
+  if (qty !== 1) subParts.push(qty + ' × ' + rm(it.harga));
+  if (it.tarikh_perlu) subParts.push('<span class="' + (overdue ? 'late' : '') + '">Perlu ' + fmtDate(it.tarikh_perlu) + (overdue ? ' ⚠️ lewat' : '') + '</span>');
+  if (it.nota) subParts.push(esc(it.nota));
+  const pill = st === 'siap' ? 'Dah bayar' : st === 'separa' ? 'Sebahagian ' + rm(p) : 'Belum';
+
+  return `<div class="item st-${st}" data-act="item" data-id="${it.id}">
+    <button class="tick ${st === 'siap' ? 'on' : ''}" data-act="tick" data-id="${it.id}" aria-label="Tanda siap">${st === 'siap' ? '✓' : ''}</button>
+    <div class="it-main">
+      <div class="it-name">${esc(it.nama)} ${badgesOf(it)}</div>
+      ${subParts.length ? `<div class="it-sub">${subParts.join(' · ')}</div>` : ''}
+    </div>
+    <div class="it-right"><b>${rm(t)}</b><span class="pill st-${st}">${pill}</span></div>
+  </div>`;
+}
+
+function childHTML() {
+  const c = childById(state.childId);
+  const tab = state.tab;
+  const list = sortedItems(c.id, state.tahun, tab);
+  let jum = 0, byr = 0;
+  for (const it of list) { jum += itemTotal(it); byr += paidOf(it.id); }
+  const baki = Math.max(0, jum - byr);
+  const label = tab === 'pagi' ? '🕗 Sekolah pagi' : '🕌 Sekolah agama';
+
+  return `<header class="top">
+    <button class="icon-btn" data-act="home" aria-label="Kembali">←</button>
+    <div class="brand">${esc(c.nama)}</div>
+    <div class="top-actions">
+      <button class="icon-btn" data-act="edit-child" aria-label="Edit anak">✏️</button>
+    </div>
+  </header>
+  <main>
+    <div class="tabs">
+      <button class="tab ${tab === 'pagi' ? 'active' : ''}" data-act="tab" data-tab="pagi">🕗 Pagi</button>
+      <button class="tab ${tab === 'agama' ? 'active' : ''}" data-act="tab" data-tab="agama">🕌 Agama</button>
+    </div>
+
+    <div class="strip">
+      <div class="s"><small>Jumlah</small><b>${rm(jum)}</b></div>
+      <div class="s"><small>Dah bayar</small><b>${rm(byr)}</b></div>
+      <div class="s baki ${baki === 0 ? 'zero' : ''}"><small>Baki</small><b>${rm(baki)}</b></div>
+    </div>
+
+    <div class="sec-title">${label} · ${state.tahun}</div>
+    ${list.map(itemRowHTML).join('') || `<div class="card center muted" style="padding:20px">Belum ada item untuk ${tab === 'pagi' ? 'sekolah pagi' : 'sekolah agama'}.<br>Tekan “Tambah item”.</div>`}
+    <div style="height:12px"></div>
+    <button class="btn primary big" data-act="new-item">+ Tambah item (${tab === 'pagi' ? 'Pagi' : 'Agama'})</button>
+    <p class="note">🔁 Item “Kongsi” (contoh: kasut sekolah) dipapar dalam kedua-dua tab, tapi dalam jumlah keseluruhan ia dikira <b>sekali</b> sahaja.</p>
+  </main>`;
+}
+
+function ringkasanHTML() {
+  const y = state.tahun;
+  const g = grandSummary(y);
+  const rows = state.children.map(c => {
+    const s = childSummary(c.id, y);
+    return `<tr>
+      <td>${esc(c.nama)}</td>
+      <td>${rm(s.pagi)}</td>
+      <td>${rm(s.agama)}</td>
+      <td><b>${rm(s.total)}</b></td>
+      <td class="green">${rm(s.dibayar)}</td>
+      <td class="${s.baki > 0 ? 'red' : 'green'}">${rm(s.baki)}</td>
+    </tr>`;
+  }).join('');
+
+  return `<header class="top">
+    <button class="icon-btn" data-act="home" aria-label="Kembali">←</button>
+    <div class="brand">📊 Ringkasan ${y}</div>
+    <div class="top-actions"></div>
+  </header>
+  <main>
+    <div class="card grand">
+      <small>Jumlah keseluruhan · ${y}</small>
+      <div class="g-big">${rm(g.total)}</div>
+      <div class="g-sub">
+        <span>Dah bayar <b class="green">${rm(g.dibayar)}</b></span>
+        <span>Baki <b class="${g.baki > 0 ? 'red' : 'green'}">${rm(g.baki)}</b></span>
+      </div>
+      <div class="progress"><i style="width:${pct(g.dibayar, g.total)}%"></i></div>
+      <div class="g-sub" style="margin-top:8px">
+        <span>Yuran <b>${rm(g.yuran)}</b></span>
+        <span>Barang <b>${rm(g.barang)}</b></span>
+      </div>
+      <div class="g-sub">
+        <span>🕗 Pagi <b>${rm(g.pagi)}</b></span>
+        <span>🕌 Agama <b>${rm(g.agama)}</b></span>
+        <span>🔁 Kongsi <b>${rm(g.kongsi)}</b></span>
+      </div>
+    </div>
+
+    <div class="sec-title">Pecahan per anak · ${y}</div>
+    <div class="card" style="padding:8px 10px; overflow-x:auto">
+      <table class="tbl">
+        <thead><tr><th>Anak</th><th>Pagi</th><th>Agama</th><th>Jumlah</th><th>Dibayar</th><th>Baki</th></tr></thead>
+        <tbody>${rows || '<tr><td colspan="6" class="muted center">Tiada data</td></tr>'}</tbody>
+        <tfoot><tr><td>Jumlah</td><td>${rm(g.pagi)}</td><td>${rm(g.agama)}</td><td>${rm(g.total)}</td><td class="green">${rm(g.dibayar)}</td><td class="${g.baki > 0 ? 'red' : 'green'}">${rm(g.baki)}</td></tr></tfoot>
+      </table>
+    </div>
+    <p class="note">Nota: “Pagi + Agama” boleh lebih besar daripada “Jumlah” kerana item <b>🔁 Kongsi</b> (contoh: kasut sekolah) masuk dalam kedua-dua lajur, tetapi dikira sekali sahaja dalam Jumlah.</p>
+  </main>`;
+}
+
+/* ---------------- bottom sheet ---------------- */
+function sheetShell(inner) {
+  return `<div class="sheet-back" data-act="close-sheet"></div><div class="sheet">${inner}</div>`;
+}
+
+function renderSheet() {
+  const wrap = document.getElementById('sheet');
+  const s = state.sheet;
+  if (!s) { wrap.className = 'sheet-wrap'; wrap.innerHTML = ''; wrap.setAttribute('aria-hidden', 'true'); return; }
+  let inner = '';
+  if (s.type === 'childForm') inner = childFormHTML(s.id ? childById(s.id) : null);
+  else if (s.type === 'itemForm') inner = itemFormHTML(s.id ? itemById(s.id) : null, s.prefill || {});
+  else if (s.type === 'bayar') inner = bayarHTML(itemById(s.id), s.prefill);
+  else if (s.type === 'itemDetail') inner = itemDetailHTML(itemById(s.id));
+  wrap.className = 'sheet-wrap open';
+  wrap.innerHTML = sheetShell(inner);
+  wrap.setAttribute('aria-hidden', 'false');
+}
+
+function sheetHead(title, sub) {
+  return `<div class="sheet-head">
+    <div><h2>${esc(title)}</h2>${sub ? `<p class="sub">${sub}</p>` : ''}</div>
+    <button class="x" data-act="close-sheet" aria-label="Tutup">✕</button>
+  </div>`;
+}
+
+function childFormHTML(c) {
+  return `${sheetHead(c ? 'Edit anak' : 'Tambah anak', c ? '' : 'Nama & darjah sekolah pagi / sekolah agama')}
+  <form data-form="child" data-id="${c ? c.id : ''}">
+    <label>Nama penuh / panggilan<input name="nama" value="${esc(c ? c.nama : '')}" required placeholder="cth: Ahmad"></label>
+    <div class="grid2">
+      <div><label>Darjah (pagi)<input name="darjah_pagi" value="${esc(c ? c.darjah_pagi : '')}" placeholder="cth: Darjah 3"></label></div>
+      <div><label>Sekolah (pagi)<input name="sekolah_pagi" value="${esc(c ? c.sekolah_pagi : '')}" placeholder="cth: SK Taman"></label></div>
+      <div><label>Darjah (agama)<input name="darjah_agama" value="${esc(c ? c.darjah_agama : '')}" placeholder="cth: Tahun 2"></label></div>
+      <div><label>Sekolah (agama)<input name="sekolah_agama" value="${esc(c ? c.sekolah_agama : '')}" placeholder="cth: KAFA"></label></div>
+    </div>
+    <button class="btn primary big">Simpan</button>
+  </form>
+  ${c ? `<div class="divider"></div><button class="btn danger" data-act="delete-child" data-id="${c.id}">🗑 Padam anak ini</button>` : ''}`;
+}
+
+function itemFormHTML(it, prefill) {
+  const v = it || { nama: '', jenis: prefill.jenis || 'yuran', sesi: prefill.sesi || state.tab || 'pagi', harga: '', kuantiti: 1, tarikh_perlu: '', tahun: state.tahun, nota: '' };
+  const sel = (a, b) => (String(a) === String(b) ? 'selected' : '');
+  return `${sheetHead(it ? 'Edit item' : 'Tambah item', it ? esc(childById(it.child_id).nama) : esc(childById(state.childId).nama))}
+  <form data-form="item" data-id="${it ? it.id : ''}" data-child="${it ? it.child_id : state.childId}">
+    <label>Nama item<input name="nama" value="${esc(v.nama)}" required placeholder="cth: Buku teks, Baju putih, PIBG"></label>
+    <div class="grid2">
+      <div><label>Jenis
+        <select name="jenis">
+          <option value="yuran" ${sel(v.jenis, 'yuran')}>Yuran</option>
+          <option value="barang" ${sel(v.jenis, 'barang')}>Barang</option>
+        </select></label></div>
+      <div><label>Sesi
+        <select name="sesi">
+          <option value="pagi" ${sel(v.sesi, 'pagi')}>🕗 Sekolah pagi</option>
+          <option value="agama" ${sel(v.sesi, 'agama')}>🕌 Sekolah agama</option>
+          <option value="kongsi" ${sel(v.sesi, 'kongsi')}>🔁 Kongsi dua-dua</option>
+        </select></label></div>
+      <div><label>Harga seunit (RM)<input name="harga" type="number" inputmode="decimal" step="0.01" min="0" value="${esc(v.harga)}" required placeholder="0.00"></label></div>
+      <div><label>Kuantiti<input name="kuantiti" type="number" inputmode="decimal" step="1" min="0.5" value="${esc(v.kuantiti)}" required></label></div>
+      <div><label>Tarikh perlu bayar (jika ada)<input name="tarikh_perlu" type="date" value="${esc(v.tarikh_perlu || '')}"></label></div>
+      <div><label>Tahun<input name="tahun" type="number" inputmode="numeric" value="${esc(v.tahun)}" required></label></div>
+    </div>
+    <label>Nota (pilihan)<input name="nota" value="${esc(v.nota || '')}" placeholder="cth: beli di koperasi"></label>
+    <button class="btn primary big">Simpan</button>
+  </form>
+  ${it ? `<div class="divider"></div><button class="btn danger" data-act="delete-item" data-id="${it.id}">🗑 Padam item ini</button>` : ''}`;
+}
+
+function itemDetailHTML(it) {
+  const t = itemTotal(it), p = paidOf(it.id), st = itemStatus(it), baki = Math.max(0, t - p);
+  const pays = paymentsOf(it.id);
+  const rows = pays.length ? pays.map(pay => `<div class="pay-row">
+      <div>
+        <b>${rm(pay.jumlah)}</b> · ${fmtDate(pay.tarikh)}
+        <div class="muted" style="font-size:12px">${esc([pay.oleh, pay.kaedah, pay.nota].filter(Boolean).join(' · ') || '—')}</div>
+      </div>
+      <button class="del" data-act="del-pay" data-id="${pay.id}" aria-label="Padam bayaran">✕</button>
+    </div>`).join('') : '<p class="muted" style="font-size:13.5px">Belum ada bayaran.</p>';
+
+  return `${sheetHead(it.nama, badgesOf(it))}
+    <div class="stat-line"><span>Jumlah item</span><b>${rm(t)}</b></div>
+    <div class="stat-line"><span>Dah bayar</span><b class="${st === 'siap' ? 'green' : ''}" style="${st === 'siap' ? 'color:var(--green)' : ''}">${rm(p)}</b></div>
+    <div class="stat-line"><span>Baki</span><b style="color:${baki > 0 ? 'var(--red)' : 'var(--green)'}">${rm(baki)}</b></div>
+    ${num(it.kuantiti) !== 1 ? `<div class="stat-line"><span>Kiraan</span><span>${num(it.kuantiti)} × ${rm(it.harga)}</span></div>` : ''}
+    ${it.tarikh_perlu ? `<div class="stat-line"><span>Perlu bayar</span><span>${fmtDate(it.tarikh_perlu)}</span></div>` : ''}
+    ${it.nota ? `<div class="stat-line"><span>Nota</span><span>${esc(it.nota)}</span></div>` : ''}
+    <div class="divider"></div>
+    <div class="sec-title" style="margin-top:0">Bayaran (${pays.length})</div>
+    ${rows}
+    <div class="divider"></div>
+    ${baki > 0 ? `<button class="btn primary big" data-act="bayar" data-id="${it.id}" data-amount="${baki}">+ Rekod bayaran${it.jenis === 'barang' ? ' / dah beli' : ''}</button>` : ''}
+    <div class="row2">
+      <button class="btn" data-act="edit-item" data-id="${it.id}">✏️ Edit</button>
+      <button class="btn danger" data-act="delete-item" data-id="${it.id}">🗑 Padam</button>
+    </div>`;
+}
+
+function bayarHTML(it, prefill) {
+  const t = itemTotal(it), p = paidOf(it.id), baki = Math.max(0, t - p);
+  const amt = prefill != null ? prefill : baki;
+  return `${sheetHead(it.jenis === 'barang' ? 'Dah beli' : 'Rekod bayaran', esc(it.nama) + ' · jumlah ' + rm(t) + ' · baki ' + rm(baki))}
+  <form data-form="bayar" data-id="${it.id}">
+    <label>Jumlah (RM)<input name="jumlah" type="number" inputmode="decimal" step="0.01" min="0.01" value="${amt.toFixed(2)}" required></label>
+    <div class="grid2">
+      <div><label>Tarikh<input name="tarikh" type="date" value="${todayISO()}" required></label></div>
+      <div><label>Kaedah
+        <select name="kaedah">
+          <option>Tunai</option>
+          <option>Online / transfer</option>
+          <option>Kad</option>
+          <option>Lain-lain</option>
+        </select></label></div>
+    </div>
+    <label>Siapa bayar<input name="oleh" list="oleh-list" placeholder="Suami / Isteri"></label>
+    <datalist id="oleh-list"><option>Suami</option><option>Isteri</option></datalist>
+    <label>Nota (pilihan)<input name="nota" placeholder="cth: bayar di kaunter"></label>
+    <button class="btn primary big">Simpan bayaran</button>
+  </form>`;
+}
+
+/* ---------------- actions ---------------- */
+async function reload() {
+  const { data: ch, error: e1 } = await sb.from('fees_children').select('*').order('sort_order').order('created_at');
+  if (e1) { state.error = e1.message; render(); return; }
+  const { data: it } = await sb.from('fees_items').select('*').order('sort_order').order('created_at');
+  const { data: pa } = await sb.from('fees_payments').select('*').order('tarikh');
+  state.children = ch || [];
+  state.items = it || [];
+  state.payments = pa || [];
+  state.error = null;
+}
+
+async function loadAll() {
+  state.booting = true; render();
+  // Semak allowlist
+  const { data: allowed, error: e0 } = await sb.rpc('is_fees_user');
+  if (e0) { state.error = e0.message; state.booting = false; render(); return; }
+  if (!allowed) { state.error = 'Akaun ini tiada akses ke app Kos Sekolah.'; state.booting = false; render(); return; }
+  await reload();
+  state.booting = false;
+  render();
+}
+
+function toastMsg(m) { alert(m); }
+
+document.addEventListener('click', async (e) => {
+  const el = e.target.closest('[data-act]');
+  if (!el) return;
+  const act = el.dataset.act;
+  const id = el.dataset.id;
+
+  if (act === 'close-sheet') { state.sheet = null; renderSheet(); return; }
+
+  if (act === 'logout') { await sb.auth.signOut(); state.session = null; state.sheet = null; state.route = { name: 'home' }; render(); return; }
+  if (act === 'retry') { await loadAll(); return; }
+
+  if (act === 'open-child') { state.route = { name: 'child' }; state.childId = id; state.tab = 'pagi'; state.sheet = null; render(); return; }
+  if (act === 'home') { state.route = { name: 'home' }; state.sheet = null; render(); return; }
+  if (act === 'ringkasan') { state.route = { name: 'ringkasan' }; render(); return; }
+  if (act === 'tab') { state.tab = el.dataset.tab; render(); return; }
+
+  if (act === 'new-child') { state.sheet = { type: 'childForm', id: null }; renderSheet(); return; }
+  if (act === 'edit-child') { state.sheet = { type: 'childForm', id: state.childId }; renderSheet(); return; }
+  if (act === 'new-item') { state.sheet = { type: 'itemForm', id: null, prefill: { sesi: state.tab } }; renderSheet(); return; }
+  if (act === 'item') { state.sheet = { type: 'itemDetail', id }; renderSheet(); return; }
+  if (act === 'edit-item') { state.sheet = { type: 'itemForm', id }; renderSheet(); return; }
+  if (act === 'bayar') { state.sheet = { type: 'bayar', id, prefill: el.dataset.amount ? Number(el.dataset.amount) : null }; renderSheet(); return; }
+
+  if (act === 'tick') {
+    const it = itemById(id);
+    if (!it) return;
+    if (itemStatus(it) === 'siap') {
+      if (!confirm('Buang semua bayaran untuk “' + it.nama + '”?\nItem akan jadi “Belum” semula.')) return;
+      const { error } = await sb.from('fees_payments').delete().eq('item_id', it.id);
+      if (error) { toastMsg('Gagal: ' + error.message); return; }
+      state.sheet = null; await reload(); render(); return;
+    }
+    const baki = Math.max(0, itemTotal(it) - paidOf(it.id));
+    state.sheet = { type: 'bayar', id, prefill: baki }; renderSheet(); return;
+  }
+
+  if (act === 'del-pay') {
+    if (!confirm('Padam bayaran ini?')) return;
+    const { error } = await sb.from('fees_payments').delete().eq('id', id);
+    if (error) { toastMsg('Gagal: ' + error.message); return; }
+    await reload();
+    // kekal dalam detail item
+    const pay = state.payments.find(p => p.id === id);
+    renderSheet(); render(); return;
+  }
+
+  if (act === 'delete-item') {
+    const it = itemById(id);
+    if (!it) return;
+    if (!confirm('Padam item “' + it.nama + '” beserta semua bayarannya?')) return;
+    const { error } = await sb.from('fees_items').delete().eq('id', id);
+    if (error) { toastMsg('Gagal: ' + error.message); return; }
+    state.sheet = null; await reload(); render(); return;
+  }
+
+  if (act === 'delete-child') {
+    const c = childById(id);
+    if (!c) return;
+    if (!confirm('Padam “' + c.nama + '” beserta SEMUA item & bayarannya? Tindakan ini tak boleh diundur.')) return;
+    const { error } = await sb.from('fees_children').delete().eq('id', id);
+    if (error) { toastMsg('Gagal: ' + error.message); return; }
+    state.sheet = null; state.route = { name: 'home' }; await reload(); render(); return;
+  }
+});
+
+document.addEventListener('change', (e) => {
+  if (e.target.matches('[data-change="tahun"]')) {
+    state.tahun = Number(e.target.value);
+    render();
+  }
+});
+
+document.addEventListener('submit', async (e) => {
+  const f = e.target.closest('form[data-form]');
+  if (!f) return;
+  e.preventDefault();
+  const kind = f.dataset.form;
+  const fd = new FormData(f);
+  const btn = f.querySelector('button[type="submit"], .btn.primary');
+  if (btn) { btn.disabled = true; }
+
+  try {
+    if (kind === 'login') {
+      const email = String(fd.get('email') || '').trim();
+      const password = String(fd.get('password') || '');
+      const { data: signIn, error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) { state.error = error.message === 'Invalid login credentials' ? 'E-mel atau kata laluan salah.' : error.message; render(); return; }
+      state.error = null;
+      state.session = (signIn && signIn.session) || (await sb.auth.getSession()).data.session;
+      await loadAll();
+      return;
+    }
+
+    if (kind === 'child') {
+      const payload = {
+        nama: String(fd.get('nama') || '').trim(),
+        darjah_pagi: String(fd.get('darjah_pagi') || '').trim() || null,
+        sekolah_pagi: String(fd.get('sekolah_pagi') || '').trim() || null,
+        darjah_agama: String(fd.get('darjah_agama') || '').trim() || null,
+        sekolah_agama: String(fd.get('sekolah_agama') || '').trim() || null
+      };
+      const id = f.dataset.id;
+      const res = id ? await sb.from('fees_children').update(payload).eq('id', id)
+                     : await sb.from('fees_children').insert(payload);
+      if (res.error) { toastMsg('Gagal simpan: ' + res.error.message); return; }
+      state.sheet = null; await reload(); render(); return;
+    }
+
+    if (kind === 'item') {
+      const payload = {
+        child_id: f.dataset.child,
+        nama: String(fd.get('nama') || '').trim(),
+        jenis: fd.get('jenis'),
+        sesi: fd.get('sesi'),
+        harga: Number(fd.get('harga') || 0),
+        kuantiti: Number(fd.get('kuantiti') || 1),
+        tahun: Number(fd.get('tahun') || state.tahun),
+        tarikh_perlu: String(fd.get('tarikh_perlu') || '') || null,
+        nota: String(fd.get('nota') || '').trim() || null
+      };
+      if (!payload.nama) { toastMsg('Nama item wajib.'); return; }
+      if (payload.harga < 0 || !(payload.kuantiti > 0)) { toastMsg('Harga/kuantiti tak sah.'); return; }
+      const id = f.dataset.id;
+      const res = id ? await sb.from('fees_items').update(payload).eq('id', id)
+                     : await sb.from('fees_items').insert(payload);
+      if (res.error) { toastMsg('Gagal simpan: ' + res.error.message); return; }
+      state.tahun = payload.tahun;
+      state.sheet = null; await reload(); render(); return;
+    }
+
+    if (kind === 'bayar') {
+      const itemId = f.dataset.id;
+      const payload = {
+        item_id: itemId,
+        jumlah: Number(fd.get('jumlah') || 0),
+        tarikh: String(fd.get('tarikh') || todayISO()),
+        oleh: String(fd.get('oleh') || '').trim() || null,
+        kaedah: String(fd.get('kaedah') || '') || null,
+        nota: String(fd.get('nota') || '').trim() || null
+      };
+      if (!(payload.jumlah > 0)) { toastMsg('Jumlah mesti lebih 0.'); return; }
+      const { error } = await sb.from('fees_payments').insert(payload);
+      if (error) { toastMsg('Gagal simpan: ' + error.message); return; }
+      await reload();
+      // selepas simpan: tutup sheet bayar dan balik ke senarai
+      state.sheet = null; render(); return;
+    }
+  } finally {
+    if (btn) { btn.disabled = false; }
+  }
+});
+
+/* ---------------- boot ---------------- */
+(async function boot() {
+  const { data: { session } } = await sb.auth.getSession();
+  state.session = session;
+  if (session) { await loadAll(); }
+  else { state.booting = false; render(); }
+  sb.auth.onAuthStateChange((_evt, s) => {
+    if (!s && state.session) { state.session = null; state.booting = false; render(); }
+  });
+})();

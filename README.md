@@ -1,1 +1,81 @@
-# Kos-sekolah-anak
+# 🏫 Kos Sekolah
+
+App web peribadi untuk rekod **yuran & barang persekolahan anak** — sekolah **pagi** dan **sekolah agama**, dalam satu tempat.
+
+- Mobile-first (buka link dalam telefon, boleh "Add to Home Screen").
+- Bahasa Melayu sepenuhnya.
+- Data disimpan di Supabase (projek `qrftnqmxclkhqossmtxs`), jadual berawalan `fees_`.
+- Hanya pengguna dalam senarai `fees_users` (dan sudah login) boleh baca/tulis data.
+
+## Apa yang boleh dibuat
+
+| Ciri | Keterangan |
+|---|---|
+| Anak | Nama, darjah + sekolah **pagi**, darjah + sekolah **agama** |
+| Item yuran | Nama, harga, kuantiti, tarikh perlu bayar (pilihan), tahun |
+| Item barang | Baju, seluar, stokin, beg, kasut — harga × kuantiti |
+| Sesi | Setiap item ada label **🕗 Pagi**, **🕌 Agama**, atau **🔁 Kongsi** (dipakai dua-dua sesi, cth: kasut sekolah) |
+| Tanda siap | Tekan bulatan pada baris item → rekod bayaran penuh (boleh ubah jumlah untuk bayar separa / ansuran) |
+| Baki & kredit | Status: Belum / Sebahagian / Dah bayar. Bayar lebih → status siap (lebihan dipaparkan) |
+| Ringkasan | Jumlah setahun per anak, per sesi (pagi / agama), pecahan yuran vs barang, jumlah semua anak |
+| Tahun | Pilih tahun di penjuru kanan atas — setiap item ada tahun sendiri |
+
+### Peraturan kiraan "Kongsi" (penting)
+
+Item **🔁 Kongsi** (contoh: kasut sekolah):
+- Dipaparkan dalam **kedua-dua** tab (Pagi & Agama).
+- Masuk dalam jumlah **Pagi** dan jumlah **Agama**.
+- Dalam **Jumlah keseluruhan** ia dikira **sekali sahaja**.
+
+Contoh: Buku RM100 (pagi) + Yuran agama RM60 (agama) + Kasut RM50 (kongsi)
+→ Pagi = RM150, Agama = RM110, **Jumlah = RM210** (bukan RM260).
+
+## Fail
+
+```
+index.html      — satu halaman (skrin login / utama / anak / ringkasan + bottom sheet)
+app.js          — semua logik (render, simpan, kira)
+style.css       — gaya mobile-first
+config.js       — URL + anon key Supabase
+lib/supabase.js — supabase-js v2 (vendored, tak perlu internet CDN)
+manifest.json + icon-192.png / icon-512.png — untuk Add to Home Screen
+supabase/001_fees.sql — skema database (idempotent, selamat dijalankan semula)
+```
+
+## Database (Supabase)
+
+Fail: `supabase/001_fees.sql` — sudah dijalankan pada projek `qrftnqmxclkhqossmtxs`.
+
+| Jadual | Isi |
+|---|---|
+| `fees_children` | Anak: `nama`, `darjah_pagi`, `sekolah_pagi`, `darjah_agama`, `sekolah_agama` |
+| `fees_items` | Item: `child_id`, `nama`, `jenis` (`yuran`/`barang`), `sesi` (`pagi`/`agama`/`kongsi`), `harga`, `kuantiti`, `tahun`, `tarikh_perlu`, `nota` |
+| `fees_payments` | Bayaran: `item_id`, `jumlah`, `tarikh`, `oleh`, `kaedah`, `nota` |
+| `fees_users` | Allowlist: `user_id` → `auth.users.id` |
+
+View: `v_fees_ringkasan` (per anak per tahun) — `jumlah_pagi`, `jumlah_agama`,
+`jumlah_keseluruhan`, `jumlah_yuran`, `jumlah_barang`, `jumlah_dibayar`, `baki`,
+`baki_pagi`, `baki_agama`.
+
+RLS: semua jadual `fees_*` ada Row Level Security. Polisi `is_fees_user()`
+(security definer) hanya benarkan pengguna yang tersenarai dalam `fees_users`.
+Anon (tanpa login) disekat sepenuhnya — diuji: `permission denied`.
+
+## Nak tambah akaun kedua (suami/isteri)
+
+1. Cipta akaun di Supabase → Authentication → Users → **Add user** (email + kata laluan, tick "Auto confirm").
+2. Salin UUID pengguna itu.
+3. Jalankan dalam SQL editor:
+
+```sql
+insert into public.fees_users (user_id, label) values ('<UUID-dia>', 'isteri');
+```
+
+Kalau tak mahu akaun berasingan, boleh guna satu akaun yang sama berdua.
+
+## Nota teknikal
+
+- Kiraan di app dibuat dalam `app.js` (`childSummary`, `grandSummary`), dengan view SQL
+  `v_fees_ringkasan` sebagai rujukan/validasi. Kedua-duanya beri angka sama.
+- Padam anak → semua item & bayarannya padam sekali (cascade). Padam item → semua bayarannya padam.
+- Tekan bulatan ✓ pada item yang sudah siap → tanya untuk **buang semua bayaran** item itu (utk silap tekan).
