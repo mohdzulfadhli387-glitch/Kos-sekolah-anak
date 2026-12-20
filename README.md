@@ -14,6 +14,7 @@ App web peribadi untuk rekod **yuran & barang persekolahan anak** — sekolah **
 | Anak | Nama, darjah + sekolah **pagi**, darjah + sekolah **agama** |
 | Item yuran | Nama, harga, kuantiti, tarikh perlu bayar (pilihan), tahun |
 | Item barang | Baju, seluar, stokin, beg, kasut — harga × kuantiti |
+| Tahun | Pemilih **tahun** di penjuru atas: tahun semasa hingga 9 tahun ke depan (2026 … 2035), campur tahun yang ada rekod. Rekod setiap tahun berasingan. |
 | Sesi | Tiga sesi: **🏫 Sekolah Kebangsaan**, **🕌 Sekolah Agama**, **🎓 Sekolah Menengah** + **🔁 Kongsi** (dipakai semua sesi, cth: kasut sekolah) |
 | Tanda siap | Tekan bulatan pada baris item → rekod bayaran penuh (boleh ubah jumlah untuk bayar separa / ansuran) |
 | Baki & kredit | Status: Belum / Sebahagian / Dah bayar. Bayar lebih → status siap (lebihan dipaparkan) |

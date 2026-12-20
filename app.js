@@ -91,10 +91,14 @@ function grandSummary(tahun) {
   return g;
 }
 
-function yearsList() {
+// Senarai tahun: tahun semasa hingga 9 tahun ke depan (cth 2026 … 2035),
+// campur tahun yang sudah ada rekod dan tahun yang sedang dipaparkan.
+function yearsList(extra) {
   const nowY = new Date().getFullYear();
   const set = new Set([nowY, state.tahun]);
-  state.items.forEach(i => set.add(Number(i.tahun)));
+  for (let y = nowY; y <= nowY + 9; y++) set.add(y);
+  state.items.forEach(i => { const y = Number(i.tahun); if (y) set.add(y); });
+  if (extra) set.add(Number(extra));
   return [...set].filter(y => y > 2000).sort((a, b) => b - a);
 }
 
@@ -160,7 +164,6 @@ function header(title, backAct) {
     </div>
   </header>`;
 }
-
 function homeHTML() {
   const g = grandSummary(state.tahun);
   const p = pct(g.dibayar, g.total);
@@ -212,6 +215,15 @@ function homeHTML() {
     </div>
 
     <div class="sec-title">Anak-anak</div>
+    ${(() => {
+      if (g.total > 0 || !state.items.length) return '';
+      const lain = [...new Set(state.items.map(i => Number(i.tahun)))].filter(y => y && y !== Number(state.tahun)).sort((a, b) => b - a);
+      if (!lain.length) return '';
+      return `<div class="card" style="padding:12px 14px; background:#fff8e6; border-color:#f0d9a8">
+        <b>Tiada rekod untuk tahun ${state.tahun}.</b>
+        <div class="muted" style="margin-top:4px">Ada rekod dalam tahun ${lain.join(', ')}. Tukar tahun di penjuru atas untuk lihat.</div>
+      </div>`;
+    })()}
     <div class="row-gap">
       ${cards || '<div class="card center muted" style="padding:22px">Belum ada anak.<br>Tekan “Tambah anak” di bawah.</div>'}
     </div>
@@ -260,6 +272,9 @@ function childHTML() {
     <button class="icon-btn" data-act="home" aria-label="Kembali">←</button>
     <div class="brand">${esc(c.nama)}</div>
     <div class="top-actions">
+      <select data-change="tahun" aria-label="Tahun">
+        ${yearsList().map(y => `<option value="${y}" ${Number(y) === Number(state.tahun) ? 'selected' : ''}>${y}</option>`).join('')}
+      </select>
       <button class="icon-btn" data-act="edit-child" aria-label="Edit anak">✏️</button>
     </div>
   </header>
@@ -487,7 +502,8 @@ function itemFormHTML(it, prefill) {
       <div><label>Harga seunit (RM)<input name="harga" type="number" inputmode="decimal" step="0.01" min="0" value="${esc(v.harga)}" required placeholder="0.00"></label></div>
       <div><label>Kuantiti (bilangan, mesti bulat: 1, 2, 3…)<input name="kuantiti" type="number" inputmode="numeric" step="1" min="1" value="${esc(v.kuantiti)}" required></label></div>
       <div><label>Tarikh perlu bayar (jika ada)<input name="tarikh_perlu" type="date" value="${esc(v.tarikh_perlu || '')}"></label></div>
-      <div><label>Tahun<input name="tahun" type="number" inputmode="numeric" value="${esc(v.tahun)}" required></label></div>
+      <div><label>Tahun
+        <select name="tahun">${yearsList(v.tahun).map(y => `<option value="${y}" ${Number(y) === Number(v.tahun) ? 'selected' : ''}>${y}</option>`).join('')}</select></label></div>
     </div>
     <label>Nota (pilihan)<input name="nota" value="${esc(v.nota || '')}" placeholder="cth: beli di koperasi"></label>
     <button class="btn primary big">Simpan</button>
