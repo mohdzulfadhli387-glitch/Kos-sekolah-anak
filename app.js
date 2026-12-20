@@ -14,6 +14,7 @@ const state = {
   children: [],
   items: [],
   payments: [],
+  katalog: [],
   tahun: new Date().getFullYear(),
   route: { name: 'home' },    // home | child | ringkasan
   childId: null,
@@ -101,6 +102,7 @@ function render() {
 
   if (state.route.name === 'child' && childById(state.childId)) app.innerHTML = childHTML();
   else if (state.route.name === 'ringkasan') app.innerHTML = ringkasanHTML();
+  else if (state.route.name === 'katalog') app.innerHTML = katalogHTML();
   else app.innerHTML = homeHTML();
 
   renderSheet();
@@ -195,6 +197,7 @@ function homeHTML() {
     <div style="height:14px"></div>
     <button class="btn primary big" data-act="new-child">+ Tambah anak</button>
     <button class="btn" data-act="ringkasan">📊 Ringkasan ${state.tahun}</button>
+    <button class="btn" data-act="katalog">📋 Senarai Harga (anggaran)</button>
     <button class="btn ghost" data-act="logout">Keluar</button>
   </main>`;
 }
@@ -256,6 +259,7 @@ function childHTML() {
     ${list.map(itemRowHTML).join('') || `<div class="card center muted" style="padding:20px">Belum ada item untuk ${tab === 'pagi' ? 'sekolah pagi' : 'sekolah agama'}.<br>Tekan “Tambah item”.</div>`}
     <div style="height:12px"></div>
     <button class="btn primary big" data-act="new-item">+ Tambah item (${tab === 'pagi' ? 'Pagi' : 'Agama'})</button>
+    <button class="btn" data-act="pakej">📋 Tambah pakej dari Senarai Harga</button>
     <p class="note">🔁 Item “Kongsi” (contoh: kasut sekolah) dipapar dalam kedua-dua tab, tapi dalam jumlah keseluruhan ia dikira <b>sekali</b> sahaja.</p>
   </main>`;
 }
@@ -312,6 +316,85 @@ function ringkasanHTML() {
   </main>`;
 }
 
+/* ---------------- Senarai Harga (katalog) ---------------- */
+function katalogHTML() {
+  const list = state.katalog.slice().sort((a, b) => num(a.sort_order) - num(b.sort_order) || String(a.nama).localeCompare(String(b.nama)));
+  const rows = list.map(k => {
+    const sesiLabel = k.sesi === 'pagi' ? '🕗 Pagi' : k.sesi === 'agama' ? '🕌 Agama' : '🔁 Kongsi';
+    return `<div class="item" style="border-left-color:#c7d3e4" data-act="edit-kat" data-id="${k.id}">
+      <div class="it-main">
+        <div class="it-name">${esc(k.nama)} ${badgesOf(k)}</div>
+        <div class="it-sub">${sesiLabel} · ${num(k.kuantiti)} × ${rm(k.harga)}</div>
+      </div>
+      <div class="it-right"><b>${rm(itemTotal(k))}</b></div>
+    </div>`;
+  }).join('');
+
+  return `<header class="top">
+    <button class="icon-btn" data-act="home" aria-label="Kembali">←</button>
+    <div class="brand">📋 Senarai Harga</div>
+    <div class="top-actions"></div>
+  </header>
+  <main>
+    <p class="note" style="margin-top:0">Harga di sini ialah <b>anggaran</b>. Tekan mana-mana item untuk ubah harga atau kuantiti bila kau tahu harga sebenar. Lepas tu, dalam skrin anak, tekan <b>📋 Tambah pakej</b> — semua item masuk sendiri dengan harga ini dan terus dikira.</p>
+    ${rows || '<div class="card center muted" style="padding:20px">Senarai harga kosong.</div>'}
+    <div style="height:12px"></div>
+    <button class="btn primary big" data-act="new-kat">+ Tambah item senarai harga</button>
+  </main>`;
+}
+
+function katFormHTML(k) {
+  const v = k || { nama: '', jenis: 'barang', sesi: 'pagi', harga: '', kuantiti: 1 };
+  const sel = (a, b) => (String(a) === String(b) ? 'selected' : '');
+  return `${sheetHead(k ? 'Edit senarai harga' : 'Tambah senarai harga')}
+  <form data-form="kat" data-id="${k ? k.id : ''}">
+    <label>Nama item<input name="nama" value="${esc(v.nama)}" required placeholder="cth: Baju sekolah, Kasut"></label>
+    <div class="grid2">
+      <div><label>Jenis
+        <select name="jenis">
+          <option value="barang" ${sel(v.jenis, 'barang')}>Barang</option>
+          <option value="yuran" ${sel(v.jenis, 'yuran')}>Yuran</option>
+        </select></label></div>
+      <div><label>Sesi
+        <select name="sesi">
+          <option value="pagi" ${sel(v.sesi, 'pagi')}>🕗 Sekolah pagi</option>
+          <option value="agama" ${sel(v.sesi, 'agama')}>🕌 Sekolah agama</option>
+          <option value="kongsi" ${sel(v.sesi, 'kongsi')}>🔁 Kongsi dua-dua</option>
+        </select></label></div>
+      <div><label>Harga seunit (RM)<input name="harga" type="number" inputmode="decimal" step="0.01" min="0" value="${esc(v.harga)}" required></label></div>
+      <div><label>Kuantiti<input name="kuantiti" type="number" inputmode="decimal" step="1" min="0.5" value="${esc(v.kuantiti)}" required></label></div>
+    </div>
+    <button class="btn primary big">Simpan</button>
+  </form>
+  ${k ? `<div class="divider"></div><button class="btn danger" data-act="delete-kat" data-id="${k.id}">🗑 Padam dari senarai</button>` : ''}`;
+}
+
+function pakejHTML() {
+  const c = childById(state.childId);
+  const ada = new Set(itemsFor(c.id, state.tahun).map(i => String(i.nama).toLowerCase()));
+  const list = state.katalog
+    .filter(k => k.aktif !== false && (k.sesi === state.tab || k.sesi === 'kongsi'))
+    .sort((a, b) => num(a.sort_order) - num(b.sort_order));
+  const rows = list.map(k => {
+    const dah = ada.has(String(k.nama).toLowerCase());
+    return `<label class="kat-row">
+      <input type="checkbox" name="kat" value="${k.id}" ${dah ? '' : 'checked'}>
+      <span style="flex:1">
+        <b>${esc(k.nama)}</b>${k.sesi === 'kongsi' ? ' 🔁' : ''}${dah ? ' <span class="tag" style="background:var(--green-bg);color:var(--green)">sudah ada</span>' : ''}<br>
+        <small class="muted">${num(k.kuantiti)} × ${rm(k.harga)}</small>
+      </span>
+      <b>${rm(itemTotal(k))}</b>
+    </label>`;
+  }).join('');
+
+  return `${sheetHead('Tambah pakej — ' + (state.tab === 'pagi' ? 'Pagi' : 'Agama'), esc(c.nama) + ' · ' + state.tahun)}
+  <form data-form="pakej">
+    ${rows || '<p class="muted">Senarai harga kosong. Pergi ke 📋 Senarai Harga untuk isi dulu.</p>'}
+    <button class="btn primary big" ${list.length ? '' : 'disabled'}>+ Tambah item yang ditanda</button>
+  </form>
+  <p class="note">Item “sudah ada” tak ditanda — tick balik kalau nak tambah lagi satu.</p>`;
+}
+
 /* ---------------- bottom sheet ---------------- */
 function sheetShell(inner) {
   return `<div class="sheet-back" data-act="close-sheet"></div><div class="sheet">${inner}</div>`;
@@ -326,6 +409,8 @@ function renderSheet() {
   else if (s.type === 'itemForm') inner = itemFormHTML(s.id ? itemById(s.id) : null, s.prefill || {});
   else if (s.type === 'bayar') inner = bayarHTML(itemById(s.id), s.prefill);
   else if (s.type === 'itemDetail') inner = itemDetailHTML(itemById(s.id));
+  else if (s.type === 'katForm') inner = katFormHTML(s.id ? state.katalog.find(k => k.id === s.id) : null);
+  else if (s.type === 'pakej') inner = pakejHTML();
   wrap.className = 'sheet-wrap open';
   wrap.innerHTML = sheetShell(inner);
   wrap.setAttribute('aria-hidden', 'false');
@@ -440,9 +525,11 @@ async function reload() {
   if (e1) { state.error = e1.message; render(); return; }
   const { data: it } = await sb.from('fees_items').select('*').order('sort_order').order('created_at');
   const { data: pa } = await sb.from('fees_payments').select('*').order('tarikh');
+  const { data: ka } = await sb.from('fees_katalog').select('*').order('sort_order').order('created_at');
   state.children = ch || [];
   state.items = it || [];
   state.payments = pa || [];
+  state.katalog = ka || [];
   state.error = null;
 }
 
@@ -473,6 +560,18 @@ document.addEventListener('click', async (e) => {
   if (act === 'open-child') { state.route = { name: 'child' }; state.childId = id; state.tab = 'pagi'; state.sheet = null; render(); return; }
   if (act === 'home') { state.route = { name: 'home' }; state.sheet = null; render(); return; }
   if (act === 'ringkasan') { state.route = { name: 'ringkasan' }; render(); return; }
+  if (act === 'katalog') { state.route = { name: 'katalog' }; state.sheet = null; render(); return; }
+  if (act === 'new-kat') { state.sheet = { type: 'katForm', id: null }; renderSheet(); return; }
+  if (act === 'edit-kat') { state.sheet = { type: 'katForm', id }; renderSheet(); return; }
+  if (act === 'pakej') { state.sheet = { type: 'pakej' }; renderSheet(); return; }
+  if (act === 'delete-kat') {
+    const k = state.katalog.find(x => x.id === id);
+    if (!k) return;
+    if (!confirm('Padam “' + k.nama + '” dari senarai harga?')) return;
+    const { error } = await sb.from('fees_katalog').delete().eq('id', id);
+    if (error) { toastMsg('Gagal: ' + error.message); return; }
+    state.sheet = null; await reload(); render(); return;
+  }
   if (act === 'tab') { state.tab = el.dataset.tab; render(); return; }
 
   if (act === 'new-child') { state.sheet = { type: 'childForm', id: null }; renderSheet(); return; }
@@ -586,6 +685,40 @@ document.addEventListener('submit', async (e) => {
                      : await sb.from('fees_items').insert(payload);
       if (res.error) { toastMsg('Gagal simpan: ' + res.error.message); return; }
       state.tahun = payload.tahun;
+      state.sheet = null; await reload(); render(); return;
+    }
+
+    if (kind === 'kat') {
+      const payload = {
+        nama: String(fd.get('nama') || '').trim(),
+        jenis: fd.get('jenis'),
+        sesi: fd.get('sesi'),
+        harga: Number(fd.get('harga') || 0),
+        kuantiti: Number(fd.get('kuantiti') || 1)
+      };
+      if (!payload.nama) { toastMsg('Nama item wajib.'); return; }
+      if (payload.harga < 0 || !(payload.kuantiti > 0)) { toastMsg('Harga/kuantiti tak sah.'); return; }
+      const id = f.dataset.id;
+      const res = id ? await sb.from('fees_katalog').update(payload).eq('id', id)
+                     : await sb.from('fees_katalog').insert(payload);
+      if (res.error) { toastMsg('Gagal simpan: ' + res.error.message); return; }
+      state.sheet = null; await reload(); render(); return;
+    }
+
+    if (kind === 'pakej') {
+      const ids = fd.getAll('kat');
+      if (!ids.length) { toastMsg('Tick sekurang-kurangnya satu item.'); return; }
+      const rows = state.katalog.filter(k => ids.includes(k.id)).map(k => ({
+        child_id: state.childId,
+        nama: k.nama,
+        jenis: k.jenis,
+        sesi: k.sesi,
+        harga: num(k.harga),
+        kuantiti: num(k.kuantiti),
+        tahun: state.tahun
+      }));
+      const { error } = await sb.from('fees_items').insert(rows);
+      if (error) { toastMsg('Gagal: ' + error.message); return; }
       state.sheet = null; await reload(); render(); return;
     }
 

@@ -227,3 +227,8 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); box-sh
 @media (min-width: 560px) {
   .mini3 { gap: 10px; }
 }
+
+/* Senarai Harga (katalog) — baris pilihan dalam sheet "Tambah pakej" */
+.kat-row { display:flex; gap:10px; align-items:center; padding:9px 0; border-bottom:1px solid var(--line); margin:0; font-size:15px; font-weight:500; color:var(--ink); }
+.kat-row input[type=checkbox] { width:22px; height:22px; min-width:22px; flex:0 0 auto; accent-color:var(--primary); padding:0; }
+.kat-row small { font-size:12px; }

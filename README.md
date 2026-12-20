@@ -19,6 +19,8 @@ App web peribadi untuk rekod **yuran & barang persekolahan anak** — sekolah **
 | Baki & kredit | Status: Belum / Sebahagian / Dah bayar. Bayar lebih → status siap (lebihan dipaparkan) |
 | Ringkasan | Jumlah setahun per anak, per sesi (pagi / agama), pecahan yuran vs barang, jumlah semua anak |
 | Tahun | Pilih tahun di penjuru kanan atas — setiap item ada tahun sendiri |
+| 📋 Senarai Harga | Senarai harga anggaran (baju, seluar, stokin, kasut, songkok, samping, buku). Tekan untuk ubah harga/kuantiti, tambah atau padam |
+| Tambah pakej | Dalam skrin anak, tekan **📋 Tambah pakej** → semua item dalam Senarai Harga untuk tab itu masuk sekali gus (item "sudah ada" tak ditanda) |
 
 ### Peraturan kiraan "Kongsi" (penting)
 
@@ -40,6 +42,7 @@ config.js       — URL + anon key Supabase
 lib/supabase.js — supabase-js v2 (vendored, tak perlu internet CDN)
 manifest.json + icon-192.png / icon-512.png — untuk Add to Home Screen
 supabase/001_fees.sql — skema database (idempotent, selamat dijalankan semula)
+supabase/002_katalog.sql — jadual fees_katalog + 7 item harga anggaran awal
 ```
 
 ## Database (Supabase)
