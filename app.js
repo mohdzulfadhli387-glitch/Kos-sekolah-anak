@@ -232,6 +232,7 @@ function homeHTML() {
     <button class="btn" data-act="ringkasan">📊 Ringkasan ${state.tahun}</button>
     <button class="btn" data-act="katalog">📋 Senarai Harga (anggaran)</button>
     <button class="btn" data-act="export">⬇️ Eksport CSV (${state.tahun})</button>
+    <button class="btn primary" data-act="pdf">🧾 PDF — Kongsi / Simpan (${state.tahun})</button>
     <button class="btn ghost" data-act="logout">Keluar</button>
   </main>`;
 }
@@ -351,7 +352,178 @@ function ringkasanHTML() {
     </div>
     <p class="note">Nota: “Kebangsaan + Agama + Menengah” boleh lebih besar daripada “Jumlah” kerana item <b>🔁 Kongsi</b> (contoh: kasut sekolah) masuk dalam setiap lajur, tetapi dikira sekali sahaja dalam Jumlah.</p>
     <button class="btn" data-act="export">⬇️ Eksport CSV (${y})</button>
+    <button class="btn primary" data-act="pdf">🧾 PDF — Kongsi / Simpan (${y})</button>
   </main>`;
+}
+
+/* ---------------- Laporan PDF ---------------- */
+function binaPDF(tahun) {
+  const y = Number(tahun);
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+  const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
+  const M = 12, pw = W - M * 2;
+  let cy = 0;
+  const rp = v => 'RM ' + num(v).toFixed(2);
+  const BIRU = [37, 99, 235], GELAP = [21, 34, 51], KELABU = [107, 122, 144], HIJAU = [22, 163, 74], MERAH = [220, 38, 38];
+
+  const garisKaki = () => {
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...KELABU);
+    doc.text('Kos Sekolah - Tahun ' + y, M, H - 8);
+    const n = doc.internal.getNumberOfPages();
+    doc.text('Halaman ' + doc.internal.getCurrentPageInfo().pageNumber + ' / ' + n, W - M, H - 8, { align: 'right' });
+  };
+  const mukaBaru = () => { garisKaki(); doc.addPage(); cy = M; };
+  const ruang = perlu => { if (cy + perlu > H - 16) mukaBaru(); };
+  const potong = (txt, maxW) => {
+    let s = String(txt ?? '');
+    if (doc.getTextWidth(s) <= maxW) return s;
+    while (s.length > 1 && doc.getTextWidth(s + '...') > maxW) s = s.slice(0, -1);
+    return s + '...';
+  };
+
+  /* --- kepala --- */
+  doc.setFillColor(...BIRU); doc.rect(0, 0, W, 20, 'F');
+  doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(15);
+  doc.text('KOS SEKOLAH', M, 10);
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5);
+  doc.text('Laporan yuran & barang persekolahan anak', M, 15.5);
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(13);
+  doc.text('Tahun ' + y, W - M, 12, { align: 'right' });
+  cy = 27;
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(...KELABU);
+  doc.text('Dijana: ' + new Date().toLocaleString('ms-MY'), M, cy); cy += 6;
+
+  /* --- ringkasan keseluruhan --- */
+  const g = grandSummary(y);
+  doc.setDrawColor(227, 233, 242); doc.setFillColor(246, 249, 254);
+  doc.roundedRect(M, cy, pw, 22, 2, 2, 'FD');
+  const sel = [['Jumlah keseluruhan', rp(g.total), GELAP], ['Dah dibayar', rp(g.dibayar), HIJAU], ['Baki', rp(g.baki), g.baki > 0 ? MERAH : HIJAU]];
+  sel.forEach((c, i) => {
+    const x = M + 5 + i * (pw / 3);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...KELABU);
+    doc.text(c[0], x, cy + 7);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.setTextColor(...c[2]);
+    doc.text(c[1], x, cy + 14);
+  });
+  cy += 26;
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(...GELAP);
+  doc.text('Sekolah Kebangsaan: ' + rp(g.pagi) + '     Sekolah Agama: ' + rp(g.agama) + '     Sekolah Menengah: ' + rp(g.menengah) + '     Kongsi: ' + rp(g.kongsi), M, cy);
+  cy += 9;
+
+  /* --- jadual item: satu anak, satu sesi --- */
+  const X_ITEM = M, X_HARGA = 128, X_QTY = 142, X_JUM = 166, X_BYR = 183, X_BAKI = 198;
+  const kepalaJadual = () => {
+    doc.setFillColor(...BIRU); doc.rect(M, cy, pw, 5.6, 'F');
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); doc.setTextColor(255, 255, 255);
+    doc.text('Item', X_ITEM + 1.5, cy + 4);
+    doc.text('Harga', X_HARGA, cy + 4, { align: 'right' });
+    doc.text('Qty', X_QTY, cy + 4, { align: 'right' });
+    doc.text('Jumlah', X_JUM, cy + 4, { align: 'right' });
+    doc.text('Dibayar', X_BYR, cy + 4, { align: 'right' });
+    doc.text('Baki', X_BAKI, cy + 4, { align: 'right' });
+    cy += 5.6;
+  };
+
+  const adaItem = state.items.some(i => Number(i.tahun) === y);
+  if (!adaItem) {
+    doc.setFont('helvetica', 'italic'); doc.setFontSize(9); doc.setTextColor(...KELABU);
+    doc.text('Tiada rekod untuk tahun ' + y + '.', M, cy); cy += 8;
+  }
+
+  for (const c of state.children) {
+    const senarai = state.items.filter(i => i.child_id === c.id && Number(i.tahun) === y);
+    if (!senarai.length) continue;
+    ruang(16);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.setTextColor(...GELAP);
+    doc.text(c.nama, M, cy + 3);
+    const s = childSummary(c.id, y);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(...KELABU);
+    doc.text('Jumlah ' + rp(s.total) + '   Dibayar ' + rp(s.dibayar) + '   Baki ' + rp(s.baki), W - M, cy + 3, { align: 'right' });
+    cy += 5.5; doc.setDrawColor(227, 233, 242); doc.line(M, cy, W - M, cy); cy += 4;
+
+    for (const tab of SESI_TABS) {
+      const barisTab = senarai.filter(i => i.sesi === tab || i.sesi === 'kongsi');
+      if (!barisTab.length) continue;
+      ruang(20);
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.setTextColor(...BIRU);
+      doc.text(SESI[tab].label.toUpperCase(), M, cy + 3);
+      const jumTab = barisTab.reduce((a, it) => a + itemTotal(it), 0);
+      doc.text(rp(jumTab), W - M, cy + 3, { align: 'right' });
+      cy += 5;
+      kepalaJadual();
+      barisTab.forEach((it, idx) => {
+        ruang(7);
+        if (idx % 2 === 1) { doc.setFillColor(246, 249, 254); doc.rect(M, cy, pw, 5.2, 'F'); }
+        const t = itemTotal(it), p = paidOf(it.id), b = Math.max(0, t - p);
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(...GELAP);
+        doc.text(potong(it.nama + (it.sesi === 'kongsi' ? ' (kongsi)' : '') + ' [' + (it.jenis === 'yuran' ? 'Yuran' : 'Barang') + ']', X_HARGA - X_ITEM - 14), X_ITEM + 1.5, cy + 3.7);
+        doc.text(num(it.harga).toFixed(2), X_HARGA, cy + 3.7, { align: 'right' });
+        doc.text(String(Math.round(num(it.kuantiti))), X_QTY, cy + 3.7, { align: 'right' });
+        doc.text(t.toFixed(2), X_JUM, cy + 3.7, { align: 'right' });
+        doc.setTextColor(...HIJAU); doc.text(p.toFixed(2), X_BYR, cy + 3.7, { align: 'right' });
+        doc.setTextColor(...(b > 0 ? MERAH : HIJAU)); doc.text(b.toFixed(2), X_BAKI, cy + 3.7, { align: 'right' });
+        cy += 5.2;
+      });
+      cy += 3;
+    }
+  }
+
+  /* --- bayaran --- */
+  const byId = new Map(state.items.map(i => [i.id, i]));
+  const bayar = state.payments.filter(p => { const it = byId.get(p.item_id); return it && Number(it.tahun) === y; });
+  if (bayar.length) {
+    ruang(24);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(...GELAP);
+    doc.text('BAYARAN / PEMBELIAN', M, cy + 3); cy += 5.5;
+    doc.setFillColor(37, 99, 235); doc.rect(M, cy, pw, 5.6, 'F');
+    doc.setFontSize(7.5); doc.setTextColor(255, 255, 255);
+    const cx = [M + 1.5, 50, 106, 138, 152, 174];
+    ['Anak', 'Item', 'Tarikh', 'Jumlah', 'Kaedah', 'Oleh'].forEach((h, i) => {
+      doc.text(h, cx[i], cy + 4, { align: i === 3 ? 'right' : 'left' });
+    });
+    cy += 5.6;
+    bayar.forEach((p, idx) => {
+      ruang(7);
+      const it = byId.get(p.item_id); const c = childById(it.child_id);
+      if (idx % 2 === 1) { doc.setFillColor(246, 249, 254); doc.rect(M, cy, pw, 5.2, 'F'); }
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(...GELAP);
+      doc.text(potong(c ? c.nama : '-', 32), cx[0], cy + 3.7);
+      doc.text(potong(it.nama, 50), cx[1], cy + 3.7);
+      doc.text(p.tarikh || '', cx[2], cy + 3.7);
+      doc.text(num(p.jumlah).toFixed(2), cx[3], cy + 3.7, { align: 'right' });
+      doc.text(potong(p.kaedah || '-', 18), cx[4], cy + 3.7);
+      doc.text(potong(p.oleh || '-', 22), cx[5], cy + 3.7);
+      cy += 5.2;
+    });
+    cy += 4;
+  }
+
+  ruang(12);
+  doc.setFont('helvetica', 'italic'); doc.setFontSize(7.5); doc.setTextColor(...KELABU);
+  doc.text('Nota: item "Kongsi" (cth: kasut sekolah) dipapar dalam setiap sesi, tetapi dikira sekali sahaja dalam Jumlah keseluruhan.', M, cy + 3);
+  cy += 8;
+  garisKaki();
+  return doc;
+}
+
+async function kongsiPDF(tahun) {
+  const nama = 'kos-sekolah-' + tahun + '.pdf';
+  const blob = binaPDF(tahun).output('blob');
+  const fail = new File([blob], nama, { type: 'application/pdf' });
+  if (navigator.canShare && navigator.canShare({ files: [fail] })) {
+    try {
+      await navigator.share({ files: [fail], title: nama, text: 'Kos sekolah ' + tahun });
+      return;
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;   // pengguna tekan Batal
+    }
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = nama;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 
 /* ---------------- Eksport CSV (salinan / backup) ---------------- */
@@ -662,6 +834,11 @@ document.addEventListener('click', async (e) => {
     try {
       muatTurunCSV('kos-sekolah-' + state.tahun + '.csv', csvEksport(state.tahun));
     } catch (err) { toastMsg('Gagal eksport: ' + (err && err.message ? err.message : err)); }
+    return;
+  }
+  if (act === 'pdf') {
+    try { await kongsiPDF(state.tahun); }
+    catch (err) { toastMsg('Gagal buat PDF: ' + (err && err.message ? err.message : err)); }
     return;
   }
   if (act === 'new-kat') { state.sheet = { type: 'katForm', id: null }; renderSheet(); return; }
