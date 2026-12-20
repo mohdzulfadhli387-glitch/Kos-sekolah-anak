@@ -14,6 +14,7 @@ App web peribadi untuk rekod **yuran & barang persekolahan anak** — sekolah **
 | Anak | Nama, darjah + sekolah **pagi**, darjah + sekolah **agama** |
 | Item yuran | Nama, harga, kuantiti, tarikh perlu bayar (pilihan), tahun |
 | Item barang | Baju, seluar, stokin, beg, kasut — harga × kuantiti |
+| Eksport | Butang **⬇️ Eksport CSV** (skrin utama & Ringkasan) — muat turun fail CSV: Bahagian 1 item & yuran, Bahagian 2 bayaran/pembelian. Simpan sebagai salinan/backup (boleh buka dalam Excel/Google Sheets). |
 | Tahun | Pemilih **tahun** di penjuru atas: tahun semasa hingga 9 tahun ke depan (2026 … 2035), campur tahun yang ada rekod. Rekod setiap tahun berasingan. |
 | Sesi | Tiga sesi: **🏫 Sekolah Kebangsaan**, **🕌 Sekolah Agama**, **🎓 Sekolah Menengah** + **🔁 Kongsi** (dipakai semua sesi, cth: kasut sekolah) |
 | Tanda siap | Tekan bulatan pada baris item → rekod bayaran penuh (boleh ubah jumlah untuk bayar separa / ansuran) |
@@ -47,6 +48,7 @@ manifest.json + icon-192.png / icon-512.png — untuk Add to Home Screen
 supabase/001_fees.sql — skema database (idempotent, selamat dijalankan semula)
 supabase/002_katalog.sql — jadual fees_katalog + 7 item harga anggaran awal
 supabase/003_sekolah_menengah.sql — sesi Sekolah Menengah + kuantiti mesti nombor bulat
+supabase/005_kunci_kebenaran.sql — ketatkan kebenaran (buang TRUNCATE dll; anon tiada akses; fees_users baca sahaja)
 supabase/004_katalog_lengkap.sql — Senarai Harga lengkap sama untuk setiap sesi (Baju, Seluar, Stokin, Buku + Kongsi: Kasut, Songkok)
 ```
 

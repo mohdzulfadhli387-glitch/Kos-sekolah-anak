@@ -231,6 +231,7 @@ function homeHTML() {
     <button class="btn primary big" data-act="new-child">+ Tambah anak</button>
     <button class="btn" data-act="ringkasan">📊 Ringkasan ${state.tahun}</button>
     <button class="btn" data-act="katalog">📋 Senarai Harga (anggaran)</button>
+    <button class="btn" data-act="export">⬇️ Eksport CSV (${state.tahun})</button>
     <button class="btn ghost" data-act="logout">Keluar</button>
   </main>`;
 }
@@ -349,7 +350,59 @@ function ringkasanHTML() {
       </table>
     </div>
     <p class="note">Nota: “Kebangsaan + Agama + Menengah” boleh lebih besar daripada “Jumlah” kerana item <b>🔁 Kongsi</b> (contoh: kasut sekolah) masuk dalam setiap lajur, tetapi dikira sekali sahaja dalam Jumlah.</p>
+    <button class="btn" data-act="export">⬇️ Eksport CSV (${y})</button>
   </main>`;
+}
+
+/* ---------------- Eksport CSV (salinan / backup) ---------------- */
+const csvCell = v => {
+  const s = String(v ?? '');
+  return /[",\n\r;]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+};
+const csvLine = arr => arr.map(csvCell).join(',');
+
+function csvEksport(tahun) {
+  const y = Number(tahun);
+  const rows = [];
+  rows.push(csvLine(['KOS SEKOLAH — EKSPORT', 'Tahun ' + y, 'Dijana ' + new Date().toLocaleString('ms-MY')]));
+
+  rows.push('');
+  rows.push(csvLine(['BAHAGIAN 1: ITEM & YURAN']));
+  rows.push(csvLine(['Anak', 'Tahun', 'Sesi', 'Jenis', 'Nama', 'Harga (RM)', 'Kuantiti', 'Jumlah (RM)', 'Dibayar (RM)', 'Baki (RM)', 'Status', 'Perlu bayar', 'Nota']));
+  const items = state.items.filter(i => Number(i.tahun) === y);
+  for (const c of state.children) {
+    for (const it of items.filter(i => i.child_id === c.id)) {
+      const t = itemTotal(it), p = paidOf(it.id);
+      rows.push(csvLine([
+        c.nama, y, (SESI[it.sesi] || SESI.kongsi).label, it.jenis === 'yuran' ? 'Yuran' : 'Barang', it.nama,
+        num(it.harga).toFixed(2), num(it.kuantiti), t.toFixed(2), p.toFixed(2), Math.max(0, t - p).toFixed(2),
+        itemStatus(it), it.tarikh_perlu || '', it.nota || ''
+      ]));
+    }
+  }
+
+  rows.push('');
+  rows.push(csvLine(['BAHAGIAN 2: BAYARAN / PEMBELIAN']));
+  rows.push(csvLine(['Anak', 'Tahun', 'Item', 'Tarikh', 'Jumlah (RM)', 'Kaedah', 'Oleh', 'Nota']));
+  const byId = new Map(state.items.map(i => [i.id, i]));
+  for (const c of state.children) {
+    for (const p of state.payments) {
+      const it = byId.get(p.item_id);
+      if (!it || it.child_id !== c.id || Number(it.tahun) !== y) continue;
+      rows.push(csvLine([c.nama, y, it.nama, p.tarikh || '', num(p.jumlah).toFixed(2), p.kaedah || '', p.oleh || '', p.nota || '']));
+    }
+  }
+
+  return '\uFEFF' + rows.join('\r\n') + '\r\n';   // BOM supaya Excel baca huruf dengan betul
+}
+
+function muatTurunCSV(nama, teks) {
+  const blob = new Blob([teks], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = nama;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 
 /* ---------------- Senarai Harga (katalog) ---------------- */
@@ -605,6 +658,12 @@ document.addEventListener('click', async (e) => {
   if (act === 'home') { state.route = { name: 'home' }; state.sheet = null; render(); return; }
   if (act === 'ringkasan') { state.route = { name: 'ringkasan' }; render(); return; }
   if (act === 'katalog') { state.route = { name: 'katalog' }; state.sheet = null; render(); return; }
+  if (act === 'export') {
+    try {
+      muatTurunCSV('kos-sekolah-' + state.tahun + '.csv', csvEksport(state.tahun));
+    } catch (err) { toastMsg('Gagal eksport: ' + (err && err.message ? err.message : err)); }
+    return;
+  }
   if (act === 'new-kat') { state.sheet = { type: 'katForm', id: null }; renderSheet(); return; }
   if (act === 'edit-kat') { state.sheet = { type: 'katForm', id }; renderSheet(); return; }
   if (act === 'pakej') { state.sheet = { type: 'pakej' }; renderSheet(); return; }
