@@ -23,5 +23,13 @@
   <script src="lib/jspdf.umd.min.js"></script>
   <script src="config.js?v=1"></script>
   <script src="app.js?v=2"></script>
+  <script>
+    // Daftar service worker -> app boleh "Install app" & dibuka tanpa internet
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('sw.js').catch(function () {});
+      });
+    }
+  </script>
 </body>
 </html>

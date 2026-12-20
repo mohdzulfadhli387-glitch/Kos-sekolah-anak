@@ -14,6 +14,7 @@ App web peribadi untuk rekod **yuran & barang persekolahan anak** — sekolah **
 | Anak | Nama, darjah + sekolah **pagi**, darjah + sekolah **agama** |
 | Item yuran | Nama, harga, kuantiti, tarikh perlu bayar (pilihan), tahun |
 | Item barang | Baju, seluar, stokin, beg, kasut — harga × kuantiti |
+| Install app (PWA) | `manifest.json` + `sw.js` (service worker). Di Android Chrome: menu ⋮ → **Install app / Add to Home screen**. Di iPhone Safari: Kongsi → **Add to Home Screen**. App buka tanpa bar alamat; fail app disimpan dalam telefon (boleh buka masa offline untuk skrin asas, data perlu internet). |
 | PDF | Butang **🧾 PDF — Kongsi / Simpan** (skrin utama & Ringkasan) — jana laporan PDF A4: ringkasan, item ikut anak & sesi, senarai bayaran. Di telefon, menu kongsi terbuka (boleh hantar terus ke WhatsApp); kalau tak disokong, fail dimuat turun. Guna pustaka `lib/jspdf.umd.min.js` (v2.5.1, disimpan dalam repo — jalan tanpa internet). |
 | Eksport | Butang **⬇️ Eksport CSV** (skrin utama & Ringkasan) — muat turun fail CSV: Bahagian 1 item & yuran, Bahagian 2 bayaran/pembelian. Simpan sebagai salinan/backup (boleh buka dalam Excel/Google Sheets). |
 | Tahun | Pemilih **tahun** di penjuru atas: tahun semasa hingga 9 tahun ke depan (2026 … 2035), campur tahun yang ada rekod. Rekod setiap tahun berasingan. |
