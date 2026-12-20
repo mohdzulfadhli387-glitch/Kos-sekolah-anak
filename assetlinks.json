@@ -1,0 +1,8 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "com.mohdzulfadhli.kossekolah",
+    "sha256_cert_fingerprints": ["14:F9:7D:05:5A:7D:1A:DA:43:10:ED:48:9D:28:74:33:52:1E:F7:90:8D:6E:93:DE:31:D5:2D:37:C4:62:98:C5"]
+  }
+}]

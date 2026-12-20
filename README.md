@@ -91,3 +91,10 @@ Kalau tak mahu akaun berasingan, boleh guna satu akaun yang sama berdua.
   `v_fees_ringkasan` sebagai rujukan/validasi. Kedua-duanya beri angka sama.
 - Padam anak → semua item & bayarannya padam sekali (cascade). Padam item → semua bayarannya padam.
 - Tekan bulatan ✓ pada item yang sudah siap → tanya untuk **buang semua bayaran** item itu (utk silap tekan).
+
+## APK Android
+- Fail: `Kos-Sekolah-v1.apk` (Trusted Web Activity via Bubblewrap, package `com.mohdzulfadhli.kossekolah`, minSdk 24 / Android 7+).
+- Muat turun: https://mohdzulfadhli387-glitch.github.io/Kos-sekolah-anak/Kos-Sekolah-v1.apk
+- Projek sumber: `/workspace/kos-sekolah-apk` (twa-manifest.json, android.keystore).
+- Untuk buka tanpa bar alamat, perlu `https://mohdzulfadhli387-glitch.github.io/.well-known/assetlinks.json` (fail `assetlinks.json` di folder ini) dalam repo `mohdzulfadhli387-glitch.github.io`.
+- Bina semula: `cd /workspace/kos-sekolah-apk && BUBBLEWRAP_KEYSTORE_PASSWORD=$(cat keystore-password.txt) BUBBLEWRAP_KEY_PASSWORD=$(cat keystore-password.txt) bubblewrap build --skipPwaValidation`
