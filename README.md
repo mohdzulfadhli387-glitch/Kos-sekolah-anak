@@ -14,7 +14,7 @@ App web peribadi untuk rekod **yuran & barang persekolahan anak** — sekolah **
 | Anak | Nama, darjah + sekolah **pagi**, darjah + sekolah **agama** |
 | Item yuran | Nama, harga, kuantiti, tarikh perlu bayar (pilihan), tahun |
 | Item barang | Baju, seluar, stokin, beg, kasut — harga × kuantiti |
-| Sesi | Setiap item ada label **🕗 Pagi**, **🕌 Agama**, atau **🔁 Kongsi** (dipakai dua-dua sesi, cth: kasut sekolah) |
+| Sesi | Tiga sesi: **🏫 Sekolah Kebangsaan**, **🕌 Sekolah Agama**, **🎓 Sekolah Menengah** + **🔁 Kongsi** (dipakai semua sesi, cth: kasut sekolah) |
 | Tanda siap | Tekan bulatan pada baris item → rekod bayaran penuh (boleh ubah jumlah untuk bayar separa / ansuran) |
 | Baki & kredit | Status: Belum / Sebahagian / Dah bayar. Bayar lebih → status siap (lebihan dipaparkan) |
 | Ringkasan | Jumlah setahun per anak, per sesi (pagi / agama), pecahan yuran vs barang, jumlah semua anak |
@@ -25,9 +25,11 @@ App web peribadi untuk rekod **yuran & barang persekolahan anak** — sekolah **
 ### Peraturan kiraan "Kongsi" (penting)
 
 Item **🔁 Kongsi** (contoh: kasut sekolah):
-- Dipaparkan dalam **kedua-dua** tab (Pagi & Agama).
-- Masuk dalam jumlah **Pagi** dan jumlah **Agama**.
+- Dipaparkan dalam **semua** tab (Kebangsaan, Agama, Menengah).
+- Masuk dalam jumlah setiap sesi itu.
 - Dalam **Jumlah keseluruhan** ia dikira **sekali sahaja**.
+
+Kuantiti mesti **nombor bulat** (1, 2, 3 …) — bilangan barang, bukan berat.
 
 Contoh: Buku RM100 (pagi) + Yuran agama RM60 (agama) + Kasut RM50 (kongsi)
 → Pagi = RM150, Agama = RM110, **Jumlah = RM210** (bukan RM260).
@@ -43,6 +45,7 @@ lib/supabase.js — supabase-js v2 (vendored, tak perlu internet CDN)
 manifest.json + icon-192.png / icon-512.png — untuk Add to Home Screen
 supabase/001_fees.sql — skema database (idempotent, selamat dijalankan semula)
 supabase/002_katalog.sql — jadual fees_katalog + 7 item harga anggaran awal
+supabase/003_sekolah_menengah.sql — sesi Sekolah Menengah + kuantiti mesti nombor bulat
 ```
 
 ## Database (Supabase)

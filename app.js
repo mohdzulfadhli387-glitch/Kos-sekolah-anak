@@ -7,6 +7,21 @@
 
 const sb = supabase.createClient(CONFIG.supabase.url, CONFIG.supabase.anonKey);
 
+/* Sesi: 'pagi' = Sekolah Kebangsaan, 'agama' = Sekolah Agama,
+   'menengah' = Sekolah Menengah, 'kongsi' = dipakai semua sesi (dikira sekali) */
+const SESI = {
+  pagi:     { label: 'Sekolah Kebangsaan', short: 'Kebangsaan', icon: '🏫' },
+  agama:    { label: 'Sekolah Agama',      short: 'Agama',      icon: '🕌' },
+  menengah: { label: 'Sekolah Menengah',   short: 'Menengah',   icon: '🎓' },
+  kongsi:   { label: 'Kongsi',             short: 'Kongsi',     icon: '🔁' }
+};
+const SESI_TABS = ['pagi', 'agama', 'menengah'];
+const sesiLabel = s => { const x = SESI[s] || SESI.kongsi; return x.icon + ' ' + x.label; };
+const sesiOptions = v => [
+  ['pagi', '🏫 Sekolah Kebangsaan'], ['agama', '🕌 Sekolah Agama'],
+  ['menengah', '🎓 Sekolah Menengah'], ['kongsi', '🔁 Kongsi (semua sesi)']
+].map(([k, t]) => `<option value="${k}" ${String(v) === k ? 'selected' : ''}>${t}</option>`).join('');
+
 const state = {
   session: null,
   booting: true,
@@ -18,7 +33,7 @@ const state = {
   tahun: new Date().getFullYear(),
   route: { name: 'home' },    // home | child | ringkasan
   childId: null,
-  tab: 'pagi',                // pagi | agama
+  tab: 'pagi',                // pagi | agama | menengah
   sheet: null                 // { type, id, prefill }
 };
 
@@ -50,26 +65,27 @@ function itemsFor(childId, tahun) {
   return state.items.filter(i => i.child_id === childId && Number(i.tahun) === Number(tahun));
 }
 
-// Ringkasan seorang anak: kongsi masuk pagi & agama, tapi dalam total dikira sekali.
+// Ringkasan seorang anak: kongsi masuk semua sesi, tapi dalam total dikira sekali.
 function childSummary(childId, tahun) {
-  let pagi = 0, agama = 0, kongsi = 0, total = 0, yuran = 0, barang = 0, dibayar = 0, belum = 0;
+  let pagi = 0, agama = 0, menengah = 0, kongsi = 0, total = 0, yuran = 0, barang = 0, dibayar = 0, belum = 0;
   for (const it of itemsFor(childId, tahun)) {
     const t = itemTotal(it), p = paidOf(it.id);
     if (it.sesi === 'pagi' || it.sesi === 'kongsi') pagi += t;
     if (it.sesi === 'agama' || it.sesi === 'kongsi') agama += t;
+    if (it.sesi === 'menengah' || it.sesi === 'kongsi') menengah += t;
     if (it.sesi === 'kongsi') kongsi += t;
     total += t; dibayar += p;
     if (it.jenis === 'yuran') yuran += t; else barang += t;
     if (itemStatus(it) !== 'siap') belum += Math.max(0, t - p);
   }
-  return { pagi, agama, kongsi, total, yuran, barang, dibayar, baki: Math.max(0, total - dibayar), belum, n: itemsFor(childId, tahun).length };
+  return { pagi, agama, menengah, kongsi, total, yuran, barang, dibayar, baki: Math.max(0, total - dibayar), belum, n: itemsFor(childId, tahun).length };
 }
 
 function grandSummary(tahun) {
-  const g = { pagi: 0, agama: 0, kongsi: 0, total: 0, yuran: 0, barang: 0, dibayar: 0, baki: 0 };
+  const g = { pagi: 0, agama: 0, menengah: 0, kongsi: 0, total: 0, yuran: 0, barang: 0, dibayar: 0, baki: 0 };
   for (const c of state.children) {
     const s = childSummary(c.id, tahun);
-    g.pagi += s.pagi; g.agama += s.agama; g.kongsi += s.kongsi; g.total += s.total;
+    g.pagi += s.pagi; g.agama += s.agama; g.menengah += s.menengah; g.kongsi += s.kongsi; g.total += s.total;
     g.yuran += s.yuran; g.barang += s.barang; g.dibayar += s.dibayar; g.baki += s.baki;
   }
   return g;
@@ -123,7 +139,7 @@ function loginHTML() {
   return `<div class="auth"><div class="auth-card">
     <div class="logo">🏫</div>
     <h1>Kos Sekolah</h1>
-    <p class="muted">Yuran &amp; barang persekolahan anak — sekolah pagi &amp; sekolah agama.</p>
+    <p class="muted">Yuran &amp; barang persekolahan anak — sekolah kebangsaan, sekolah agama &amp; sekolah menengah.</p>
     <form data-form="login">
       <label>E-mel<input name="email" type="email" autocomplete="username" required></label>
       <label>Kata laluan<input name="password" type="password" autocomplete="current-password" required></label>
@@ -152,15 +168,17 @@ function homeHTML() {
     const s = childSummary(c.id, state.tahun);
     const prog = pct(s.dibayar, s.total);
     const chips = [
-      c.darjah_pagi ? `<span class="chip">🕗 ${esc(c.darjah_pagi)}${c.sekolah_pagi ? ' · ' + esc(c.sekolah_pagi) : ''}</span>` : '',
-      c.darjah_agama ? `<span class="chip">🕌 ${esc(c.darjah_agama)}${c.sekolah_agama ? ' · ' + esc(c.sekolah_agama) : ''}</span>` : ''
+      c.darjah_pagi ? `<span class="chip">🏫 ${esc(c.darjah_pagi)}${c.sekolah_pagi ? ' · ' + esc(c.sekolah_pagi) : ''}</span>` : '',
+      c.darjah_agama ? `<span class="chip">🕌 ${esc(c.darjah_agama)}${c.sekolah_agama ? ' · ' + esc(c.sekolah_agama) : ''}</span>` : '',
+      c.darjah_menengah ? `<span class="chip">🎓 ${esc(c.darjah_menengah)}${c.sekolah_menengah ? ' · ' + esc(c.sekolah_menengah) : ''}</span>` : ''
     ].filter(Boolean).join('');
     return `<button class="card child" data-act="open-child" data-id="${c.id}">
       <div class="name-row"><span class="name">${esc(c.nama)}</span></div>
       ${chips ? `<div class="name-row" style="margin-top:6px">${chips}</div>` : ''}
-      <div class="mini3">
-        <div class="m"><small>🕗 Pagi</small><b>${rm(s.pagi)}</b></div>
+      <div class="mini4">
+        <div class="m"><small>🏫 Kebangsaan</small><b>${rm(s.pagi)}</b></div>
         <div class="m"><small>🕌 Agama</small><b>${rm(s.agama)}</b></div>
+        <div class="m"><small>🎓 Menengah</small><b>${rm(s.menengah)}</b></div>
         <div class="m"><small>Jumlah</small><b>${rm(s.total)}</b></div>
       </div>
       <div class="progress"><i style="width:${prog}%"></i></div>
@@ -185,8 +203,11 @@ function homeHTML() {
       <div class="g-sub" style="margin-top:8px">
         <span>Yuran <b>${rm(g.yuran)}</b></span>
         <span>Barang <b>${rm(g.barang)}</b></span>
-        <span>Pagi <b>${rm(g.pagi)}</b></span>
-        <span>Agama <b>${rm(g.agama)}</b></span>
+      </div>
+      <div class="g-sub">
+        <span>🏫 Kebangsaan <b>${rm(g.pagi)}</b></span>
+        <span>🕌 Agama <b>${rm(g.agama)}</b></span>
+        <span>🎓 Menengah <b>${rm(g.menengah)}</b></span>
       </div>
     </div>
 
@@ -234,7 +255,6 @@ function childHTML() {
   let jum = 0, byr = 0;
   for (const it of list) { jum += itemTotal(it); byr += paidOf(it.id); }
   const baki = Math.max(0, jum - byr);
-  const label = tab === 'pagi' ? '🕗 Sekolah pagi' : '🕌 Sekolah agama';
 
   return `<header class="top">
     <button class="icon-btn" data-act="home" aria-label="Kembali">←</button>
@@ -245,8 +265,7 @@ function childHTML() {
   </header>
   <main>
     <div class="tabs">
-      <button class="tab ${tab === 'pagi' ? 'active' : ''}" data-act="tab" data-tab="pagi">🕗 Pagi</button>
-      <button class="tab ${tab === 'agama' ? 'active' : ''}" data-act="tab" data-tab="agama">🕌 Agama</button>
+      ${SESI_TABS.map(k => `<button class="tab ${tab === k ? 'active' : ''}" data-act="tab" data-tab="${k}">${SESI[k].icon} ${SESI[k].short}</button>`).join('')}
     </div>
 
     <div class="strip">
@@ -255,12 +274,12 @@ function childHTML() {
       <div class="s baki ${baki === 0 ? 'zero' : ''}"><small>Baki</small><b>${rm(baki)}</b></div>
     </div>
 
-    <div class="sec-title">${label} · ${state.tahun}</div>
-    ${list.map(itemRowHTML).join('') || `<div class="card center muted" style="padding:20px">Belum ada item untuk ${tab === 'pagi' ? 'sekolah pagi' : 'sekolah agama'}.<br>Tekan “Tambah item”.</div>`}
+    <div class="sec-title">${sesiLabel(tab)} · ${state.tahun}</div>
+    ${list.map(itemRowHTML).join('') || `<div class="card center muted" style="padding:20px">Belum ada item untuk ${SESI[tab].label.toLowerCase()}.<br>Tekan “Tambah item”.</div>`}
     <div style="height:12px"></div>
-    <button class="btn primary big" data-act="new-item">+ Tambah item (${tab === 'pagi' ? 'Pagi' : 'Agama'})</button>
+    <button class="btn primary big" data-act="new-item">+ Tambah item (${SESI[tab].short})</button>
     <button class="btn" data-act="pakej">📋 Tambah pakej dari Senarai Harga</button>
-    <p class="note">🔁 Item “Kongsi” (contoh: kasut sekolah) dipapar dalam kedua-dua tab, tapi dalam jumlah keseluruhan ia dikira <b>sekali</b> sahaja.</p>
+    <p class="note">🔁 Item “Kongsi” (contoh: kasut sekolah) dipapar dalam semua tab, tapi dalam jumlah keseluruhan ia dikira <b>sekali</b> sahaja.</p>
   </main>`;
 }
 
@@ -273,6 +292,7 @@ function ringkasanHTML() {
       <td>${esc(c.nama)}</td>
       <td>${rm(s.pagi)}</td>
       <td>${rm(s.agama)}</td>
+      <td>${rm(s.menengah)}</td>
       <td><b>${rm(s.total)}</b></td>
       <td class="green">${rm(s.dibayar)}</td>
       <td class="${s.baki > 0 ? 'red' : 'green'}">${rm(s.baki)}</td>
@@ -298,8 +318,9 @@ function ringkasanHTML() {
         <span>Barang <b>${rm(g.barang)}</b></span>
       </div>
       <div class="g-sub">
-        <span>🕗 Pagi <b>${rm(g.pagi)}</b></span>
+        <span>🏫 Kebangsaan <b>${rm(g.pagi)}</b></span>
         <span>🕌 Agama <b>${rm(g.agama)}</b></span>
+        <span>🎓 Menengah <b>${rm(g.menengah)}</b></span>
         <span>🔁 Kongsi <b>${rm(g.kongsi)}</b></span>
       </div>
     </div>
@@ -307,12 +328,12 @@ function ringkasanHTML() {
     <div class="sec-title">Pecahan per anak · ${y}</div>
     <div class="card" style="padding:8px 10px; overflow-x:auto">
       <table class="tbl">
-        <thead><tr><th>Anak</th><th>Pagi</th><th>Agama</th><th>Jumlah</th><th>Dibayar</th><th>Baki</th></tr></thead>
-        <tbody>${rows || '<tr><td colspan="6" class="muted center">Tiada data</td></tr>'}</tbody>
-        <tfoot><tr><td>Jumlah</td><td>${rm(g.pagi)}</td><td>${rm(g.agama)}</td><td>${rm(g.total)}</td><td class="green">${rm(g.dibayar)}</td><td class="${g.baki > 0 ? 'red' : 'green'}">${rm(g.baki)}</td></tr></tfoot>
+        <thead><tr><th>Anak</th><th>🏫 Keb.</th><th>🕌 Agama</th><th>🎓 Menengah</th><th>Jumlah</th><th>Dibayar</th><th>Baki</th></tr></thead>
+        <tbody>${rows || '<tr><td colspan="7" class="muted center">Tiada data</td></tr>'}</tbody>
+        <tfoot><tr><td>Jumlah</td><td>${rm(g.pagi)}</td><td>${rm(g.agama)}</td><td>${rm(g.menengah)}</td><td>${rm(g.total)}</td><td class="green">${rm(g.dibayar)}</td><td class="${g.baki > 0 ? 'red' : 'green'}">${rm(g.baki)}</td></tr></tfoot>
       </table>
     </div>
-    <p class="note">Nota: “Pagi + Agama” boleh lebih besar daripada “Jumlah” kerana item <b>🔁 Kongsi</b> (contoh: kasut sekolah) masuk dalam kedua-dua lajur, tetapi dikira sekali sahaja dalam Jumlah.</p>
+    <p class="note">Nota: “Kebangsaan + Agama + Menengah” boleh lebih besar daripada “Jumlah” kerana item <b>🔁 Kongsi</b> (contoh: kasut sekolah) masuk dalam setiap lajur, tetapi dikira sekali sahaja dalam Jumlah.</p>
   </main>`;
 }
 
@@ -320,11 +341,10 @@ function ringkasanHTML() {
 function katalogHTML() {
   const list = state.katalog.slice().sort((a, b) => num(a.sort_order) - num(b.sort_order) || String(a.nama).localeCompare(String(b.nama)));
   const rows = list.map(k => {
-    const sesiLabel = k.sesi === 'pagi' ? '🕗 Pagi' : k.sesi === 'agama' ? '🕌 Agama' : '🔁 Kongsi';
     return `<div class="item" style="border-left-color:#c7d3e4" data-act="edit-kat" data-id="${k.id}">
       <div class="it-main">
         <div class="it-name">${esc(k.nama)} ${badgesOf(k)}</div>
-        <div class="it-sub">${sesiLabel} · ${num(k.kuantiti)} × ${rm(k.harga)}</div>
+        <div class="it-sub">${sesiLabel(k.sesi)} · ${num(k.kuantiti)} × ${rm(k.harga)}</div>
       </div>
       <div class="it-right"><b>${rm(itemTotal(k))}</b></div>
     </div>`;
@@ -356,13 +376,9 @@ function katFormHTML(k) {
           <option value="yuran" ${sel(v.jenis, 'yuran')}>Yuran</option>
         </select></label></div>
       <div><label>Sesi
-        <select name="sesi">
-          <option value="pagi" ${sel(v.sesi, 'pagi')}>🕗 Sekolah pagi</option>
-          <option value="agama" ${sel(v.sesi, 'agama')}>🕌 Sekolah agama</option>
-          <option value="kongsi" ${sel(v.sesi, 'kongsi')}>🔁 Kongsi dua-dua</option>
-        </select></label></div>
+        <select name="sesi">${sesiOptions(v.sesi)}</select></label></div>
       <div><label>Harga seunit (RM)<input name="harga" type="number" inputmode="decimal" step="0.01" min="0" value="${esc(v.harga)}" required></label></div>
-      <div><label>Kuantiti<input name="kuantiti" type="number" inputmode="decimal" step="1" min="0.5" value="${esc(v.kuantiti)}" required></label></div>
+      <div><label>Kuantiti (bilangan, mesti bulat: 1, 2, 3…)<input name="kuantiti" type="number" inputmode="numeric" step="1" min="1" value="${esc(v.kuantiti)}" required></label></div>
     </div>
     <button class="btn primary big">Simpan</button>
   </form>
@@ -387,7 +403,7 @@ function pakejHTML() {
     </label>`;
   }).join('');
 
-  return `${sheetHead('Tambah pakej — ' + (state.tab === 'pagi' ? 'Pagi' : 'Agama'), esc(c.nama) + ' · ' + state.tahun)}
+  return `${sheetHead('Tambah pakej — ' + SESI[state.tab].label, esc(c.nama) + ' · ' + state.tahun)}
   <form data-form="pakej">
     ${rows || '<p class="muted">Senarai harga kosong. Pergi ke 📋 Senarai Harga untuk isi dulu.</p>'}
     <button class="btn primary big" ${list.length ? '' : 'disabled'}>+ Tambah item yang ditanda</button>
@@ -424,14 +440,23 @@ function sheetHead(title, sub) {
 }
 
 function childFormHTML(c) {
-  return `${sheetHead(c ? 'Edit anak' : 'Tambah anak', c ? '' : 'Nama & darjah sekolah pagi / sekolah agama')}
+  return `${sheetHead(c ? 'Edit anak' : 'Tambah anak', c ? '' : 'Isi yang berkenaan sahaja — boleh kosongkan sekolah yang belum masuk')}
   <form data-form="child" data-id="${c ? c.id : ''}">
     <label>Nama penuh / panggilan<input name="nama" value="${esc(c ? c.nama : '')}" required placeholder="cth: Ahmad"></label>
+    <div class="sec-title" style="margin:14px 0 0">🏫 Sekolah Kebangsaan</div>
     <div class="grid2">
-      <div><label>Darjah (pagi)<input name="darjah_pagi" value="${esc(c ? c.darjah_pagi : '')}" placeholder="cth: Darjah 3"></label></div>
-      <div><label>Sekolah (pagi)<input name="sekolah_pagi" value="${esc(c ? c.sekolah_pagi : '')}" placeholder="cth: SK Taman"></label></div>
-      <div><label>Darjah (agama)<input name="darjah_agama" value="${esc(c ? c.darjah_agama : '')}" placeholder="cth: Tahun 2"></label></div>
-      <div><label>Sekolah (agama)<input name="sekolah_agama" value="${esc(c ? c.sekolah_agama : '')}" placeholder="cth: KAFA"></label></div>
+      <div><label>Darjah<input name="darjah_pagi" value="${esc(c ? c.darjah_pagi : '')}" placeholder="cth: Darjah 3"></label></div>
+      <div><label>Sekolah<input name="sekolah_pagi" value="${esc(c ? c.sekolah_pagi : '')}" placeholder="cth: SK Taman"></label></div>
+    </div>
+    <div class="sec-title" style="margin:14px 0 0">🕌 Sekolah Agama</div>
+    <div class="grid2">
+      <div><label>Darjah<input name="darjah_agama" value="${esc(c ? c.darjah_agama : '')}" placeholder="cth: Tahun 2"></label></div>
+      <div><label>Sekolah<input name="sekolah_agama" value="${esc(c ? c.sekolah_agama : '')}" placeholder="cth: KAFA"></label></div>
+    </div>
+    <div class="sec-title" style="margin:14px 0 0">🎓 Sekolah Menengah</div>
+    <div class="grid2">
+      <div><label>Tingkatan<input name="darjah_menengah" value="${esc(c ? c.darjah_menengah : '')}" placeholder="cth: Tingkatan 1"></label></div>
+      <div><label>Sekolah<input name="sekolah_menengah" value="${esc(c ? c.sekolah_menengah : '')}" placeholder="cth: SMK Taman"></label></div>
     </div>
     <button class="btn primary big">Simpan</button>
   </form>
@@ -451,13 +476,9 @@ function itemFormHTML(it, prefill) {
           <option value="barang" ${sel(v.jenis, 'barang')}>Barang</option>
         </select></label></div>
       <div><label>Sesi
-        <select name="sesi">
-          <option value="pagi" ${sel(v.sesi, 'pagi')}>🕗 Sekolah pagi</option>
-          <option value="agama" ${sel(v.sesi, 'agama')}>🕌 Sekolah agama</option>
-          <option value="kongsi" ${sel(v.sesi, 'kongsi')}>🔁 Kongsi dua-dua</option>
-        </select></label></div>
+        <select name="sesi">${sesiOptions(v.sesi)}</select></label></div>
       <div><label>Harga seunit (RM)<input name="harga" type="number" inputmode="decimal" step="0.01" min="0" value="${esc(v.harga)}" required placeholder="0.00"></label></div>
-      <div><label>Kuantiti<input name="kuantiti" type="number" inputmode="decimal" step="1" min="0.5" value="${esc(v.kuantiti)}" required></label></div>
+      <div><label>Kuantiti (bilangan, mesti bulat: 1, 2, 3…)<input name="kuantiti" type="number" inputmode="numeric" step="1" min="1" value="${esc(v.kuantiti)}" required></label></div>
       <div><label>Tarikh perlu bayar (jika ada)<input name="tarikh_perlu" type="date" value="${esc(v.tarikh_perlu || '')}"></label></div>
       <div><label>Tahun<input name="tahun" type="number" inputmode="numeric" value="${esc(v.tahun)}" required></label></div>
     </div>
@@ -657,7 +678,9 @@ document.addEventListener('submit', async (e) => {
         darjah_pagi: String(fd.get('darjah_pagi') || '').trim() || null,
         sekolah_pagi: String(fd.get('sekolah_pagi') || '').trim() || null,
         darjah_agama: String(fd.get('darjah_agama') || '').trim() || null,
-        sekolah_agama: String(fd.get('sekolah_agama') || '').trim() || null
+        sekolah_agama: String(fd.get('sekolah_agama') || '').trim() || null,
+        darjah_menengah: String(fd.get('darjah_menengah') || '').trim() || null,
+        sekolah_menengah: String(fd.get('sekolah_menengah') || '').trim() || null
       };
       const id = f.dataset.id;
       const res = id ? await sb.from('fees_children').update(payload).eq('id', id)
@@ -679,7 +702,8 @@ document.addEventListener('submit', async (e) => {
         nota: String(fd.get('nota') || '').trim() || null
       };
       if (!payload.nama) { toastMsg('Nama item wajib.'); return; }
-      if (payload.harga < 0 || !(payload.kuantiti > 0)) { toastMsg('Harga/kuantiti tak sah.'); return; }
+      if (payload.harga < 0) { toastMsg('Harga tak sah.'); return; }
+      if (!Number.isInteger(payload.kuantiti) || payload.kuantiti < 1) { toastMsg('Kuantiti mesti nombor bulat 1, 2, 3…'); return; }
       const id = f.dataset.id;
       const res = id ? await sb.from('fees_items').update(payload).eq('id', id)
                      : await sb.from('fees_items').insert(payload);
@@ -697,7 +721,8 @@ document.addEventListener('submit', async (e) => {
         kuantiti: Number(fd.get('kuantiti') || 1)
       };
       if (!payload.nama) { toastMsg('Nama item wajib.'); return; }
-      if (payload.harga < 0 || !(payload.kuantiti > 0)) { toastMsg('Harga/kuantiti tak sah.'); return; }
+      if (payload.harga < 0) { toastMsg('Harga tak sah.'); return; }
+      if (!Number.isInteger(payload.kuantiti) || payload.kuantiti < 1) { toastMsg('Kuantiti mesti nombor bulat 1, 2, 3…'); return; }
       const id = f.dataset.id;
       const res = id ? await sb.from('fees_katalog').update(payload).eq('id', id)
                      : await sb.from('fees_katalog').insert(payload);
