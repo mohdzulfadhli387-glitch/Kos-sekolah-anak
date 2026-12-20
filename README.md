@@ -52,6 +52,7 @@ supabase/002_katalog.sql — jadual fees_katalog + 7 item harga anggaran awal
 supabase/003_sekolah_menengah.sql — sesi Sekolah Menengah + kuantiti mesti nombor bulat
 supabase/005_kunci_kebenaran.sql — ketatkan kebenaran (buang TRUNCATE dll; anon tiada akses; fees_users baca sahaja)
 supabase/004_katalog_lengkap.sql — Senarai Harga lengkap sama untuk setiap sesi (Baju, Seluar, Stokin, Buku + Kongsi: Kasut, Songkok)
+supabase/006_kunci_tambahan.sql — audit: view baca sahaja, had tahun/nama, trigger bayaran tak boleh lebih daripada harga item
 ```
 
 ## Database (Supabase)

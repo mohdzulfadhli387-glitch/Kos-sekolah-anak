@@ -3,8 +3,8 @@
   "short_name": "Kos Sekolah",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#f2f5fb",
-  "theme_color": "#2563eb",
+  "background_color": "#faf7ff",
+  "theme_color": "#4c1d95",
   "icons": [
     {
       "src": "icon-192.png",

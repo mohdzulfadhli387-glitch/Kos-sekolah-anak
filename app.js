@@ -44,7 +44,14 @@ const state = {
 /* ---------------- helpers ---------------- */
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const num = n => Number(n || 0);
-const rm = n => 'RM ' + num(n).toLocaleString('ms-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const sen = n => Math.round(num(n) * 100) / 100;   // bundar ke sen — elak ralat floating point
+const rm = n => 'RM ' + sen(n).toLocaleString('ms-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const mesejRalat = e => {
+  const m = String((e && e.message) || e || '');
+  if (/JWT expired|invalid claim|not authenticated|refresh token/i.test(m)) return 'Sesi tamat. Sila log masuk semula.';
+  if (/Failed to fetch|NetworkError|Load failed/i.test(m)) return 'Tiada sambungan internet. Semak internet dan cuba lagi.';
+  return m;
+};
 const pad2 = n => String(n).padStart(2, '0');
 const todayISO = () => { const d = new Date(); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); };
 const BULAN = ['Jan', 'Feb', 'Mac', 'Apr', 'Mei', 'Jun', 'Jul', 'Ogo', 'Sep', 'Okt', 'Nov', 'Dis'];
@@ -55,8 +62,8 @@ const pct = (a, b) => b > 0 ? Math.max(0, Math.min(100, Math.round((a / b) * 100
 const childById = id => state.children.find(c => c.id === id) || null;
 const itemById = id => state.items.find(i => i.id === id) || null;
 const paymentsOf = itemId => state.payments.filter(p => p.item_id === itemId);
-const paidOf = itemId => paymentsOf(itemId).reduce((s, p) => s + num(p.jumlah), 0);
-const itemTotal = it => num(it.harga) * num(it.kuantiti);
+const paidOf = itemId => sen(paymentsOf(itemId).reduce((s, p) => s + num(p.jumlah), 0));
+const itemTotal = it => sen(num(it.harga) * num(it.kuantiti));
 
 function itemStatus(it) {
   const t = itemTotal(it), p = paidOf(it.id);
@@ -82,7 +89,8 @@ function childSummary(childId, tahun) {
     if (it.jenis === 'yuran') yuran += t; else barang += t;
     if (itemStatus(it) !== 'siap') belum += Math.max(0, t - p);
   }
-  return { pagi, agama, menengah, kongsi, total, yuran, barang, dibayar, baki: Math.max(0, total - dibayar), belum, n: itemsFor(childId, tahun).length };
+  total = sen(total); dibayar = sen(dibayar);
+  return { pagi: sen(pagi), agama: sen(agama), menengah: sen(menengah), kongsi: sen(kongsi), total, yuran: sen(yuran), barang: sen(barang), dibayar, baki: Math.max(0, sen(total - dibayar)), belum: sen(belum), n: itemsFor(childId, tahun).length };
 }
 
 function grandSummary(tahun) {
@@ -92,6 +100,7 @@ function grandSummary(tahun) {
     g.pagi += s.pagi; g.agama += s.agama; g.menengah += s.menengah; g.kongsi += s.kongsi; g.total += s.total;
     g.yuran += s.yuran; g.barang += s.barang; g.dibayar += s.dibayar; g.baki += s.baki;
   }
+  for (const k of Object.keys(g)) g[k] = sen(g[k]);
   return g;
 }
 
@@ -130,7 +139,8 @@ function render() {
   else app.innerHTML = homeHTML();
 
   renderSheet();
-  window.scrollTo(0, 0);
+  const kunci = state.route.name + '|' + (state.childId || '');
+  if (kunci !== state._kunci) { state._kunci = kunci; window.scrollTo(0, 0); }
 }
 
 function errorHTML(msg) {
@@ -209,7 +219,7 @@ function homeHTML() {
       c.darjah_agama ? `<span class="chip c-agama">🕌 ${esc(c.darjah_agama)}${c.sekolah_agama ? ' · ' + esc(c.sekolah_agama) : ''}</span>` : '',
       c.darjah_menengah ? `<span class="chip c-menengah">🎓 ${esc(c.darjah_menengah)}${c.sekolah_menengah ? ' · ' + esc(c.sekolah_menengah) : ''}</span>` : ''
     ].filter(Boolean).join('');
-    const awal = String(c.nama || '?').trim().charAt(0) || '?';
+    const awal = Array.from(String(c.nama || '?').trim())[0] || '?';
     return `<button class="card child" data-act="open-child" data-id="${c.id}">
       <div class="child-head">
         <span class="avatar">${esc(awal)}</span>
@@ -335,7 +345,7 @@ function ringkasanHTML() {
   const g = grandSummary(y);
   const cards = state.children.map(c => {
     const s = childSummary(c.id, y);
-    const awal = String(c.nama || '?').trim().charAt(0) || '?';
+    const awal = Array.from(String(c.nama || '?').trim())[0] || '?';
     return `<div class="card">
       <div class="child-head">
         <span class="avatar">${esc(awal)}</span>
@@ -378,8 +388,9 @@ function binaPDF(tahun) {
   const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
   const M = 12, pw = W - M * 2;
   let cy = 0;
-  const rp = v => 'RM ' + num(v).toFixed(2);
-  const BIRU = [37, 99, 235], GELAP = [21, 34, 51], KELABU = [107, 122, 144], HIJAU = [22, 163, 74], MERAH = [220, 38, 38];
+  const rp = v => 'RM ' + sen(v).toFixed(2);
+  const UNGU = [76, 29, 149], FUCHSIA = [190, 24, 93], GELAP = [33, 24, 58], KELABU = [107, 99, 130], HIJAU = [21, 128, 61], MERAH = [190, 18, 60];
+  const LEMBUT = [246, 242, 255], GARIS = [226, 217, 246];
 
   const garisKaki = () => {
     doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...KELABU);
@@ -397,7 +408,7 @@ function binaPDF(tahun) {
   };
 
   /* --- kepala --- */
-  doc.setFillColor(...BIRU); doc.rect(0, 0, W, 20, 'F');
+  doc.setFillColor(...UNGU); doc.rect(0, 0, W, 20, 'F');
   doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(15);
   doc.text('KOS SEKOLAH', M, 10);
   doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5);
@@ -410,7 +421,7 @@ function binaPDF(tahun) {
 
   /* --- ringkasan keseluruhan --- */
   const g = grandSummary(y);
-  doc.setDrawColor(227, 233, 242); doc.setFillColor(246, 249, 254);
+  doc.setDrawColor(...GARIS); doc.setFillColor(...LEMBUT);
   doc.roundedRect(M, cy, pw, 22, 2, 2, 'FD');
   const sel = [['Jumlah keseluruhan', rp(g.total), GELAP], ['Dah dibayar', rp(g.dibayar), HIJAU], ['Baki', rp(g.baki), g.baki > 0 ? MERAH : HIJAU]];
   sel.forEach((c, i) => {
@@ -428,7 +439,7 @@ function binaPDF(tahun) {
   /* --- jadual item: satu anak, satu sesi --- */
   const X_ITEM = M, X_HARGA = 128, X_QTY = 142, X_JUM = 166, X_BYR = 183, X_BAKI = 198;
   const kepalaJadual = () => {
-    doc.setFillColor(...BIRU); doc.rect(M, cy, pw, 5.6, 'F');
+    doc.setFillColor(...UNGU); doc.rect(M, cy, pw, 5.6, 'F');
     doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); doc.setTextColor(255, 255, 255);
     doc.text('Item', X_ITEM + 1.5, cy + 4);
     doc.text('Harga', X_HARGA, cy + 4, { align: 'right' });
@@ -454,13 +465,13 @@ function binaPDF(tahun) {
     const s = childSummary(c.id, y);
     doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(...KELABU);
     doc.text('Jumlah ' + rp(s.total) + '   Dibayar ' + rp(s.dibayar) + '   Baki ' + rp(s.baki), W - M, cy + 3, { align: 'right' });
-    cy += 5.5; doc.setDrawColor(227, 233, 242); doc.line(M, cy, W - M, cy); cy += 4;
+    cy += 5.5; doc.setDrawColor(...GARIS); doc.line(M, cy, W - M, cy); cy += 4;
 
     for (const tab of SESI_TABS) {
       const barisTab = senarai.filter(i => i.sesi === tab || i.sesi === 'kongsi');
       if (!barisTab.length) continue;
       ruang(20);
-      doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.setTextColor(...BIRU);
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.setTextColor(...UNGU);
       doc.text(SESI[tab].label.toUpperCase(), M, cy + 3);
       const jumTab = barisTab.reduce((a, it) => a + itemTotal(it), 0);
       doc.text(rp(jumTab), W - M, cy + 3, { align: 'right' });
@@ -468,15 +479,15 @@ function binaPDF(tahun) {
       kepalaJadual();
       barisTab.forEach((it, idx) => {
         ruang(7);
-        if (idx % 2 === 1) { doc.setFillColor(246, 249, 254); doc.rect(M, cy, pw, 5.2, 'F'); }
-        const t = itemTotal(it), p = paidOf(it.id), b = Math.max(0, t - p);
+        if (idx % 2 === 1) { doc.setFillColor(...LEMBUT); doc.rect(M, cy, pw, 5.2, 'F'); }
+        const t = itemTotal(it), p = paidOf(it.id), b = Math.max(0, sen(t - p));
         doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(...GELAP);
         doc.text(potong(it.nama + (it.sesi === 'kongsi' ? ' (kongsi)' : '') + ' [' + (it.jenis === 'yuran' ? 'Yuran' : 'Barang') + ']', X_HARGA - X_ITEM - 14), X_ITEM + 1.5, cy + 3.7);
-        doc.text(num(it.harga).toFixed(2), X_HARGA, cy + 3.7, { align: 'right' });
+        doc.text(sen(it.harga).toFixed(2), X_HARGA, cy + 3.7, { align: 'right' });
         doc.text(String(Math.round(num(it.kuantiti))), X_QTY, cy + 3.7, { align: 'right' });
-        doc.text(t.toFixed(2), X_JUM, cy + 3.7, { align: 'right' });
-        doc.setTextColor(...HIJAU); doc.text(p.toFixed(2), X_BYR, cy + 3.7, { align: 'right' });
-        doc.setTextColor(...(b > 0 ? MERAH : HIJAU)); doc.text(b.toFixed(2), X_BAKI, cy + 3.7, { align: 'right' });
+        doc.text(sen(t).toFixed(2), X_JUM, cy + 3.7, { align: 'right' });
+        doc.setTextColor(...HIJAU); doc.text(sen(p).toFixed(2), X_BYR, cy + 3.7, { align: 'right' });
+        doc.setTextColor(...(b > 0 ? MERAH : HIJAU)); doc.text(sen(b).toFixed(2), X_BAKI, cy + 3.7, { align: 'right' });
         cy += 5.2;
       });
       cy += 3;
@@ -490,7 +501,7 @@ function binaPDF(tahun) {
     ruang(24);
     doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(...GELAP);
     doc.text('BAYARAN / PEMBELIAN', M, cy + 3); cy += 5.5;
-    doc.setFillColor(37, 99, 235); doc.rect(M, cy, pw, 5.6, 'F');
+    doc.setFillColor(...UNGU); doc.rect(M, cy, pw, 5.6, 'F');
     doc.setFontSize(7.5); doc.setTextColor(255, 255, 255);
     const cx = [M + 1.5, 50, 106, 138, 152, 174];
     ['Anak', 'Item', 'Tarikh', 'Jumlah', 'Kaedah', 'Oleh'].forEach((h, i) => {
@@ -500,12 +511,12 @@ function binaPDF(tahun) {
     bayar.forEach((p, idx) => {
       ruang(7);
       const it = byId.get(p.item_id); const c = childById(it.child_id);
-      if (idx % 2 === 1) { doc.setFillColor(246, 249, 254); doc.rect(M, cy, pw, 5.2, 'F'); }
+      if (idx % 2 === 1) { doc.setFillColor(...LEMBUT); doc.rect(M, cy, pw, 5.2, 'F'); }
       doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(...GELAP);
       doc.text(potong(c ? c.nama : '-', 32), cx[0], cy + 3.7);
       doc.text(potong(it.nama, 50), cx[1], cy + 3.7);
       doc.text(p.tarikh || '', cx[2], cy + 3.7);
-      doc.text(num(p.jumlah).toFixed(2), cx[3], cy + 3.7, { align: 'right' });
+      doc.text(sen(p.jumlah).toFixed(2), cx[3], cy + 3.7, { align: 'right' });
       doc.text(potong(p.kaedah || '-', 18), cx[4], cy + 3.7);
       doc.text(potong(p.oleh || '-', 22), cx[5], cy + 3.7);
       cy += 5.2;
@@ -542,7 +553,8 @@ async function kongsiPDF(tahun) {
 
 /* ---------------- Eksport CSV (salinan / backup) ---------------- */
 const csvCell = v => {
-  const s = String(v ?? '');
+  let s = String(v ?? '');
+  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;   // elak formula injection dalam Excel/Sheets
   return /[",\n\r;]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
 };
 const csvLine = arr => arr.map(csvCell).join(',');
@@ -561,7 +573,7 @@ function csvEksport(tahun) {
       const t = itemTotal(it), p = paidOf(it.id);
       rows.push(csvLine([
         c.nama, y, (SESI[it.sesi] || SESI.kongsi).label, it.jenis === 'yuran' ? 'Yuran' : 'Barang', it.nama,
-        num(it.harga).toFixed(2), num(it.kuantiti), t.toFixed(2), p.toFixed(2), Math.max(0, t - p).toFixed(2),
+        sen(it.harga).toFixed(2), num(it.kuantiti), sen(t).toFixed(2), sen(p).toFixed(2), Math.max(0, sen(t - p)).toFixed(2),
         itemStatus(it), it.tarikh_perlu || '', it.nota || ''
       ]));
     }
@@ -575,7 +587,7 @@ function csvEksport(tahun) {
     for (const p of state.payments) {
       const it = byId.get(p.item_id);
       if (!it || it.child_id !== c.id || Number(it.tahun) !== y) continue;
-      rows.push(csvLine([c.nama, y, it.nama, p.tarikh || '', num(p.jumlah).toFixed(2), p.kaedah || '', p.oleh || '', p.nota || '']));
+      rows.push(csvLine([c.nama, y, it.nama, p.tarikh || '', sen(p.jumlah).toFixed(2), p.kaedah || '', p.oleh || '', p.nota || '']));
     }
   }
 
@@ -647,12 +659,14 @@ function katFormHTML(k) {
 
 function pakejHTML() {
   const c = childById(state.childId);
-  const ada = new Set(itemsFor(c.id, state.tahun).map(i => String(i.nama).toLowerCase()));
+  if (!c) return '';
+  const kunci = i => [i.sesi, i.jenis, String(i.nama).trim().toLowerCase()].join('|');
+  const ada = new Set(itemsFor(c.id, state.tahun).map(kunci));
   const list = state.katalog
     .filter(k => k.aktif !== false && (k.sesi === state.tab || k.sesi === 'kongsi'))
     .sort((a, b) => num(a.sort_order) - num(b.sort_order));
   const rows = list.map(k => {
-    const dah = ada.has(String(k.nama).toLowerCase());
+    const dah = ada.has(kunci(k));
     return `<label class="kat-row">
       <input type="checkbox" name="kat" value="${k.id}" ${dah ? '' : 'checked'}>
       <span style="flex:1">
@@ -680,6 +694,19 @@ function renderSheet() {
   const wrap = document.getElementById('sheet');
   const s = state.sheet;
   if (!s) { wrap.className = 'sheet-wrap'; wrap.innerHTML = ''; wrap.setAttribute('aria-hidden', 'true'); return; }
+  // Kalau rekod dah dipadam (cth dari telefon pasangan), tutup sheet & muat semula data
+  const dahHilang =
+    ((s.type === 'itemDetail' || s.type === 'bayar' || (s.type === 'itemForm' && s.id)) && !itemById(s.id)) ||
+    (s.type === 'childForm' && s.id && !childById(s.id)) ||
+    ((s.type === 'itemForm' && !s.id) && !childById(state.childId)) ||
+    (s.type === 'pakej' && !childById(state.childId)) ||
+    (s.type === 'katForm' && s.id && !state.katalog.some(k => k.id === s.id));
+  if (dahHilang) {
+    state.sheet = null;
+    wrap.className = 'sheet-wrap'; wrap.innerHTML = ''; wrap.setAttribute('aria-hidden', 'true');
+    if (state.session) reload().then(render);
+    return;
+  }
   let inner = '';
   if (s.type === 'childForm') inner = childFormHTML(s.id ? childById(s.id) : null);
   else if (s.type === 'itemForm') inner = itemFormHTML(s.id ? itemById(s.id) : null, s.prefill || {});
@@ -726,7 +753,8 @@ function childFormHTML(c) {
 function itemFormHTML(it, prefill) {
   const v = it || { nama: '', jenis: prefill.jenis || 'yuran', sesi: prefill.sesi || state.tab || 'pagi', harga: '', kuantiti: 1, tarikh_perlu: '', tahun: state.tahun, nota: '' };
   const sel = (a, b) => (String(a) === String(b) ? 'selected' : '');
-  return `${sheetHead(it ? 'Edit item' : 'Tambah item', it ? esc(childById(it.child_id).nama) : esc(childById(state.childId).nama))}
+  const anak = it ? childById(it.child_id) : childById(state.childId);
+  return `${sheetHead(it ? 'Edit item' : 'Tambah item', esc(anak ? anak.nama : '—'))}
   <form data-form="item" data-id="${it ? it.id : ''}" data-child="${it ? it.child_id : state.childId}">
     <label>Nama item<input name="nama" value="${esc(v.nama)}" required placeholder="cth: Buku teks, Baju putih, PIBG"></label>
     <div class="grid2">
@@ -750,7 +778,7 @@ function itemFormHTML(it, prefill) {
 }
 
 function itemDetailHTML(it) {
-  const t = itemTotal(it), p = paidOf(it.id), st = itemStatus(it), baki = Math.max(0, t - p);
+  const t = itemTotal(it), p = paidOf(it.id), st = itemStatus(it), baki = Math.max(0, sen(t - p));
   const pays = paymentsOf(it.id);
   const rows = pays.length ? pays.map(pay => `<div class="pay-row">
       <div>
@@ -781,11 +809,12 @@ function itemDetailHTML(it) {
 }
 
 function bayarHTML(it, prefill) {
-  const t = itemTotal(it), p = paidOf(it.id), baki = Math.max(0, t - p);
+  const t = itemTotal(it), p = paidOf(it.id), baki = Math.max(0, sen(t - p));
   const amt = prefill != null ? prefill : baki;
   return `${sheetHead(it.jenis === 'barang' ? 'Dah beli' : 'Rekod bayaran', esc(it.nama) + ' · jumlah ' + rm(t) + ' · baki ' + rm(baki))}
   <form data-form="bayar" data-id="${it.id}">
     <label>Jumlah (RM)<input name="jumlah" type="number" inputmode="decimal" step="0.01" min="0.01" value="${amt.toFixed(2)}" required></label>
+    <p class="note" style="margin:-4px 0 10px">Baki semasa: <b>${rm(baki)}</b>. Kalau harga sebenar lebih tinggi, edit harga item dulu.</p>
     <div class="grid2">
       <div><label>Tarikh<input name="tarikh" type="date" value="${todayISO()}" required></label></div>
       <div><label>Kaedah
@@ -804,24 +833,40 @@ function bayarHTML(it, prefill) {
 }
 
 /* ---------------- actions ---------------- */
+// Ambil semua baris (PostgREST hadkan 1000 baris setiap permintaan → ambil berulang)
+async function ambilSemua(bina) {
+  const saiz = 1000; let semua = [];
+  for (let mula = 0; ; mula += saiz) {
+    const { data, error } = await bina().range(mula, mula + saiz - 1);
+    if (error) return { data: null, error };
+    semua = semua.concat(data || []);
+    if (!data || data.length < saiz) break;
+  }
+  return { data: semua, error: null };
+}
+
 async function reload() {
-  const { data: ch, error: e1 } = await sb.from('fees_children').select('*').order('sort_order').order('created_at');
-  if (e1) { state.error = e1.message; render(); return; }
-  const { data: it } = await sb.from('fees_items').select('*').order('sort_order').order('created_at');
-  const { data: pa } = await sb.from('fees_payments').select('*').order('tarikh');
-  const { data: ka } = await sb.from('fees_katalog').select('*').order('sort_order').order('created_at');
-  state.children = ch || [];
-  state.items = it || [];
-  state.payments = pa || [];
-  state.katalog = ka || [];
+  const [c, i, p, k] = await Promise.all([
+    ambilSemua(() => sb.from('fees_children').select('*').order('sort_order').order('created_at')),
+    ambilSemua(() => sb.from('fees_items').select('*').order('sort_order').order('created_at')),
+    ambilSemua(() => sb.from('fees_payments').select('*').order('tarikh')),
+    ambilSemua(() => sb.from('fees_katalog').select('*').order('sort_order').order('created_at'))
+  ]);
+  const ralat = c.error || i.error || p.error || k.error;
+  if (ralat) { state.error = mesejRalat(ralat); render(); return false; }
+  state.children = c.data || [];
+  state.items = i.data || [];
+  state.payments = p.data || [];
+  state.katalog = k.data || [];
   state.error = null;
+  return true;
 }
 
 async function loadAll() {
   state.booting = true; render();
   // Semak allowlist
   const { data: allowed, error: e0 } = await sb.rpc('is_fees_user');
-  if (e0) { state.error = e0.message; state.booting = false; render(); return; }
+  if (e0) { state.error = mesejRalat(e0); state.booting = false; render(); return; }
   if (!allowed) { state.error = 'Akaun ini tiada akses ke app Kos Sekolah.'; state.booting = false; render(); return; }
   await reload();
   state.booting = false;
@@ -848,7 +893,13 @@ document.addEventListener('click', async (e) => {
     render(); return;
   }
 
-  if (act === 'logout') { await sb.auth.signOut(); state.session = null; state.sheet = null; state.route = { name: 'home' }; render(); return; }
+  if (act === 'logout') {
+    await sb.auth.signOut();
+    state.session = null; state.sheet = null; state.error = null;
+    state.children = []; state.items = []; state.payments = []; state.katalog = [];
+    state.childId = null; state.route = { name: 'home' }; state._kunci = null;
+    render(); return;
+  }
   if (act === 'retry') { await loadAll(); return; }
 
   if (act === 'open-child') { state.route = { name: 'child' }; state.childId = id; state.tab = 'pagi'; state.sheet = null; render(); return; }
@@ -874,7 +925,7 @@ document.addEventListener('click', async (e) => {
     if (!k) return;
     if (!confirm('Padam “' + k.nama + '” dari senarai harga?')) return;
     const { error } = await sb.from('fees_katalog').delete().eq('id', id);
-    if (error) { toastMsg('Gagal: ' + error.message); return; }
+    if (error) { toastMsg('Gagal: ' + mesejRalat(error)); return; }
     state.sheet = null; await reload(); render(); return;
   }
   if (act === 'tab') { state.tab = el.dataset.tab; render(); return; }
@@ -892,20 +943,19 @@ document.addEventListener('click', async (e) => {
     if (itemStatus(it) === 'siap') {
       if (!confirm('Buang semua bayaran untuk “' + it.nama + '”?\nItem akan jadi “Belum” semula.')) return;
       const { error } = await sb.from('fees_payments').delete().eq('item_id', it.id);
-      if (error) { toastMsg('Gagal: ' + error.message); return; }
+      if (error) { toastMsg('Gagal: ' + mesejRalat(error)); return; }
       state.sheet = null; await reload(); render(); return;
     }
-    const baki = Math.max(0, itemTotal(it) - paidOf(it.id));
+    const baki = Math.max(0, sen(itemTotal(it) - paidOf(it.id)));
     state.sheet = { type: 'bayar', id, prefill: baki }; renderSheet(); return;
   }
 
   if (act === 'del-pay') {
     if (!confirm('Padam bayaran ini?')) return;
     const { error } = await sb.from('fees_payments').delete().eq('id', id);
-    if (error) { toastMsg('Gagal: ' + error.message); return; }
+    if (error) { toastMsg('Gagal: ' + mesejRalat(error)); return; }
     await reload();
     // kekal dalam detail item
-    const pay = state.payments.find(p => p.id === id);
     renderSheet(); render(); return;
   }
 
@@ -914,7 +964,7 @@ document.addEventListener('click', async (e) => {
     if (!it) return;
     if (!confirm('Padam item “' + it.nama + '” beserta semua bayarannya?')) return;
     const { error } = await sb.from('fees_items').delete().eq('id', id);
-    if (error) { toastMsg('Gagal: ' + error.message); return; }
+    if (error) { toastMsg('Gagal: ' + mesejRalat(error)); return; }
     state.sheet = null; await reload(); render(); return;
   }
 
@@ -923,7 +973,7 @@ document.addEventListener('click', async (e) => {
     if (!c) return;
     if (!confirm('Padam “' + c.nama + '” beserta SEMUA item & bayarannya? Tindakan ini tak boleh diundur.')) return;
     const { error } = await sb.from('fees_children').delete().eq('id', id);
-    if (error) { toastMsg('Gagal: ' + error.message); return; }
+    if (error) { toastMsg('Gagal: ' + mesejRalat(error)); return; }
     state.sheet = null; state.route = { name: 'home' }; await reload(); render(); return;
   }
 });
@@ -969,7 +1019,7 @@ document.addEventListener('submit', async (e) => {
       const id = f.dataset.id;
       const res = id ? await sb.from('fees_children').update(payload).eq('id', id)
                      : await sb.from('fees_children').insert(payload);
-      if (res.error) { toastMsg('Gagal simpan: ' + res.error.message); return; }
+      if (res.error) { toastMsg('Gagal simpan: ' + mesejRalat(res.error)); return; }
       state.sheet = null; await reload(); render(); return;
     }
 
@@ -986,12 +1036,17 @@ document.addEventListener('submit', async (e) => {
         nota: String(fd.get('nota') || '').trim() || null
       };
       if (!payload.nama) { toastMsg('Nama item wajib.'); return; }
-      if (payload.harga < 0) { toastMsg('Harga tak sah.'); return; }
+      if (!Number.isFinite(payload.harga) || payload.harga < 0) { toastMsg('Harga tak sah.'); return; }
       if (!Number.isInteger(payload.kuantiti) || payload.kuantiti < 1) { toastMsg('Kuantiti mesti nombor bulat 1, 2, 3…'); return; }
+      if (!Number.isInteger(payload.tahun) || payload.tahun < 2000 || payload.tahun > 2100) { toastMsg('Tahun tak sah.'); return; }
       const id = f.dataset.id;
+      if (id) {
+        const byr = paidOf(id), baru = sen(payload.harga * payload.kuantiti);
+        if (byr > baru + 0.005 && !confirm('Jumlah yang dah dibayar (' + rm(byr) + ') lebih besar daripada jumlah baharu (' + rm(baru) + '). Teruskan?')) return;
+      }
       const res = id ? await sb.from('fees_items').update(payload).eq('id', id)
                      : await sb.from('fees_items').insert(payload);
-      if (res.error) { toastMsg('Gagal simpan: ' + res.error.message); return; }
+      if (res.error) { toastMsg('Gagal simpan: ' + mesejRalat(res.error)); return; }
       state.tahun = payload.tahun;
       state.sheet = null; await reload(); render(); return;
     }
@@ -1005,18 +1060,19 @@ document.addEventListener('submit', async (e) => {
         kuantiti: Number(fd.get('kuantiti') || 1)
       };
       if (!payload.nama) { toastMsg('Nama item wajib.'); return; }
-      if (payload.harga < 0) { toastMsg('Harga tak sah.'); return; }
+      if (!Number.isFinite(payload.harga) || payload.harga < 0) { toastMsg('Harga tak sah.'); return; }
       if (!Number.isInteger(payload.kuantiti) || payload.kuantiti < 1) { toastMsg('Kuantiti mesti nombor bulat 1, 2, 3…'); return; }
       const id = f.dataset.id;
       const res = id ? await sb.from('fees_katalog').update(payload).eq('id', id)
                      : await sb.from('fees_katalog').insert(payload);
-      if (res.error) { toastMsg('Gagal simpan: ' + res.error.message); return; }
+      if (res.error) { toastMsg('Gagal simpan: ' + mesejRalat(res.error)); return; }
       state.sheet = null; await reload(); render(); return;
     }
 
     if (kind === 'pakej') {
       const ids = fd.getAll('kat');
       if (!ids.length) { toastMsg('Tick sekurang-kurangnya satu item.'); return; }
+      if (!childById(state.childId)) { state.sheet = null; await reload(); render(); return; }
       const rows = state.katalog.filter(k => ids.includes(k.id)).map(k => ({
         child_id: state.childId,
         nama: k.nama,
@@ -1027,7 +1083,7 @@ document.addEventListener('submit', async (e) => {
         tahun: state.tahun
       }));
       const { error } = await sb.from('fees_items').insert(rows);
-      if (error) { toastMsg('Gagal: ' + error.message); return; }
+      if (error) { toastMsg('Gagal: ' + mesejRalat(error)); return; }
       state.sheet = null; await reload(); render(); return;
     }
 
@@ -1041,7 +1097,14 @@ document.addEventListener('submit', async (e) => {
         kaedah: String(fd.get('kaedah') || '') || null,
         nota: String(fd.get('nota') || '').trim() || null
       };
-      if (!(payload.jumlah > 0)) { toastMsg('Jumlah mesti lebih 0.'); return; }
+      if (!Number.isFinite(payload.jumlah) || !(payload.jumlah > 0)) { toastMsg('Jumlah mesti lebih 0.'); return; }
+      const it = itemById(itemId);
+      if (!it) { state.sheet = null; await reload(); render(); return; }
+      const baki = Math.max(0, sen(itemTotal(it) - paidOf(it.id)));
+      if (payload.jumlah > baki + 0.005) {
+        toastMsg('Jumlah ' + rm(payload.jumlah) + ' melebihi baki ' + rm(baki) + '. Kalau harga sebenar lebih tinggi, edit harga item dulu.');
+        return;
+      }
       const { error } = await sb.from('fees_payments').insert(payload);
       if (error) { toastMsg('Gagal simpan: ' + error.message); return; }
       await reload();
