@@ -338,16 +338,23 @@ function ringkasanHTML() {
 }
 
 /* ---------------- Senarai Harga (katalog) ---------------- */
-function katalogHTML() {
-  const list = state.katalog.slice().sort((a, b) => num(a.sort_order) - num(b.sort_order) || String(a.nama).localeCompare(String(b.nama)));
-  const rows = list.map(k => {
-    return `<div class="item" style="border-left-color:#c7d3e4" data-act="edit-kat" data-id="${k.id}">
+function katRowHTML(k) {
+  return `<div class="item" style="border-left-color:#c7d3e4" data-act="edit-kat" data-id="${k.id}">
       <div class="it-main">
         <div class="it-name">${esc(k.nama)} ${badgesOf(k)}</div>
-        <div class="it-sub">${sesiLabel(k.sesi)} · ${num(k.kuantiti)} × ${rm(k.harga)}</div>
+        <div class="it-sub">${num(k.kuantiti)} × ${rm(k.harga)}</div>
       </div>
       <div class="it-right"><b>${rm(itemTotal(k))}</b></div>
     </div>`;
+}
+
+function katalogHTML() {
+  const list = state.katalog.slice().sort((a, b) => num(a.sort_order) - num(b.sort_order) || String(a.nama).localeCompare(String(b.nama)));
+  const rows = [...SESI_TABS, 'kongsi'].map(key => {
+    const items = list.filter(k => k.sesi === key);
+    if (!items.length) return '';
+    const tot = items.reduce((s, k) => s + itemTotal(k), 0);
+    return `<div class="sec-title">${sesiLabel(key)} · <span style="color:var(--primary)">${rm(tot)}</span></div>${items.map(katRowHTML).join('')}`;
   }).join('');
 
   return `<header class="top">

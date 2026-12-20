@@ -46,6 +46,7 @@ manifest.json + icon-192.png / icon-512.png — untuk Add to Home Screen
 supabase/001_fees.sql — skema database (idempotent, selamat dijalankan semula)
 supabase/002_katalog.sql — jadual fees_katalog + 7 item harga anggaran awal
 supabase/003_sekolah_menengah.sql — sesi Sekolah Menengah + kuantiti mesti nombor bulat
+supabase/004_katalog_lengkap.sql — Senarai Harga lengkap sama untuk setiap sesi (Baju, Seluar, Stokin, Buku + Kongsi: Kasut, Songkok)
 ```
 
 ## Database (Supabase)
