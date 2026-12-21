@@ -102,9 +102,14 @@ Kalau tak mahu akaun berasingan, boleh guna satu akaun yang sama berdua.
   RPC `fees_restore(jsonb)` (`supabase/009_restore.sql`) gantikan semua jadual `fees_*` dalam satu transaksi
   (semua-atau-tiada), simpan salinan keadaan semasa ke `fees_backups` dulu, dan sahkan rujukan/duplikat/bayaran lebih.
 - **Lupa kata laluan**: pautan di skrin log masuk hantar e-mel set semula (Supabase Auth).
+  Kalau pautan dibuka dalam app (TWA) dan skrin reset tak keluar, guna aliran **tampal pautan**:
+  tekan lama butang “Reset password” dalam e-mel → Copy link → tampal dalam app → Teruskan.
   Redirect URL mesti ada dalam Supabase → Authentication → URL Configuration:
   `https://mohdzulfadhli387-glitch.github.io/Kos-sekolah-anak/`.
-- Migrasi baharu: `supabase/007_solid.sql` (Fasa 0/1), `supabase/008_sandaran.sql` (Fasa 2), `supabase/009_restore.sql` (butang pulihkan).
+- **Log aktiviti** (`fees_audit`): trigger merekod tambah/ubah/padam/pulih/padam kekal untuk
+  anak, item, bayaran & katalog (masa, akaun, ringkasan). Baca sahaja untuk pengguna; simpan 12 bulan
+  (cron `fees-audit-prune` awal bulan 03:00 MYT). Butang **📜 Log aktiviti** di skrin utama.
+- Migrasi baharu: `supabase/007_solid.sql` (Fasa 0/1), `supabase/008_sandaran.sql` (Fasa 2), `supabase/009_restore.sql` (butang pulihkan), `supabase/010_audit.sql` (log aktiviti).
 - `index.html` ada CSP meta (hanya benarkan script/style sendiri + sambungan ke Supabase).
 
 ## APK Android

@@ -37,6 +37,7 @@ const state = {
   katalog: [],
   trash: { children: [], items: [], payments: [] },   // rekod dipadam (boleh pulih 30 hari)
   raw: { children: [], items: [], payments: [], katalog: [] },   // semua baris (termasuk sampah)
+  audit: [],                 // log aktiviti terkini
   backupAt: null,             // masa sandaran automatik terakhir (Supabase)
   tahun: new Date().getFullYear(),
   route: { name: 'home' },    // home | child | ringkasan | katalog | sampah
@@ -143,6 +144,7 @@ function render() {
   else if (state.route.name === 'ringkasan') app.innerHTML = ringkasanHTML();
   else if (state.route.name === 'katalog') app.innerHTML = katalogHTML();
   else if (state.route.name === 'sampah') app.innerHTML = sampahHTML();
+  else if (state.route.name === 'log') app.innerHTML = logHTML();
   else app.innerHTML = homeHTML();
 
   renderSheet();
@@ -191,6 +193,26 @@ function resetHTML() {
   </div>
   <p class="auth-foot">🤍 Suami isteri · satu akaun · data dikongsi</p>
   </div>`;
+}
+
+function logHTML() {
+  const tar = iso => {
+    try { return new Date(iso).toLocaleString('ms-MY', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); }
+    catch (e) { return String(iso || ''); }
+  };
+  const ikon = op => op === 'tambah' ? '➕' : op === 'ubah' ? '✏️' : op === 'padam' ? '🗑' : op === 'pulih' ? '↩' : op === 'padam kekal' ? '❌' : '•';
+  const rows = (state.audit || []).map(a => `<div class="card" style="padding:10px 12px; margin-bottom:8px">
+      <div style="display:flex;justify-content:space-between;gap:8px">
+        <b>${ikon(a.op)} ${esc(a.op)}</b>
+        <span class="muted" style="font-size:12px">${esc(tar(a.at))}</span>
+      </div>
+      <div class="muted" style="margin-top:2px">${esc(a.ringkas || '')}</div>
+    </div>`).join('');
+  return `${header('Log aktiviti', 'home', { badge: '📜', tahun: false })}
+  <main>
+    <p class="note" style="margin-top:0">60 perubahan terkini · disimpan 12 bulan. Akaun dikongsi suami-isteri, jadi log tunjuk akaun yang sama.</p>
+    ${rows || '<div class="card center muted" style="padding:24px">Belum ada rekod.</div>'}
+  </main>`;
 }
 
 function header(title, backAct, opts) {
@@ -301,6 +323,8 @@ function homeHTML() {
     </div>
     <div style="height:8px"></div>
     <button class="btn" data-act="restore">♻️ Pulihkan sandaran</button>
+    <div style="height:8px"></div>
+    <button class="btn" data-act="log">📜 Log aktiviti</button>
     ${state.backupAt ? `<p class="note center">Sandaran automatik terakhir: ${esc(new Date(state.backupAt).toLocaleDateString('ms-MY', { day: 'numeric', month: 'short', year: 'numeric' }))}</p>` : ''}
     <div style="height:6px"></div>
     <button class="btn ghost" data-act="logout">Keluar</button>
@@ -980,12 +1004,13 @@ async function ambilSemua(bina) {
 }
 
 async function reload() {
-  const [c, i, p, k, b] = await Promise.all([
+  const [c, i, p, k, b, a] = await Promise.all([
     ambilSemua(() => sb.from('fees_children').select('*').order('sort_order').order('created_at').order('id')),
     ambilSemua(() => sb.from('fees_items').select('*').order('sort_order').order('created_at').order('id')),
     ambilSemua(() => sb.from('fees_payments').select('*').order('tarikh').order('id')),
     ambilSemua(() => sb.from('fees_katalog').select('*').order('sort_order').order('created_at').order('id')),
-    sb.from('fees_backups').select('created_at').order('created_at', { ascending: false }).limit(1)
+    sb.from('fees_backups').select('created_at').order('created_at', { ascending: false }).limit(1),
+    sb.from('fees_audit').select('at,op,ringkas').order('at', { ascending: false }).limit(60)
   ]);
   const ralat = c.error || i.error || p.error || k.error;
   if (ralat) { state.error = mesejRalat(ralat); render(); return false; }
@@ -1003,6 +1028,7 @@ async function reload() {
     payments: raw.payments.filter(x => x.deleted_at && itemAktif.has(x.item_id))
   };
   state.backupAt = (b && b.data && b.data[0] && b.data[0].created_at) || null;
+  state.audit = (a && a.data) || [];
   state.error = null;
   return true;
 }
@@ -1110,6 +1136,7 @@ document.addEventListener('click', async (e) => {
     return;
   }
   if (act === 'sampah') { state.route = { name: 'sampah' }; state.sheet = null; render(); return; }
+  if (act === 'log') { state.route = { name: 'log' }; state.sheet = null; await reload(); render(); return; }
   if (act === 'forgot') { state.sheet = { type: 'forgot' }; renderSheet(); return; }
   if (act === 'backup') { try { muatTurunSandaran(); } catch (err) { toastMsg('Gagal muat turun sandaran.'); } return; }
   if (act === 'restore') { state.sheet = { type: 'restore', data: null }; renderSheet(); return; }
