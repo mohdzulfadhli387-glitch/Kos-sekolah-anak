@@ -1,4 +1,4 @@
-# 🏫 Kos Sekolah
+# 🏫 Pengurus Sekolah
 
 App web peribadi untuk rekod **yuran & barang persekolahan anak** — sekolah **pagi** dan **sekolah agama**, dalam satu tempat.
 
@@ -105,8 +105,8 @@ Kalau tak mahu akaun berasingan, boleh guna satu akaun yang sama berdua.
 - `index.html` ada CSP meta (hanya benarkan script/style sendiri + sambungan ke Supabase).
 
 ## APK Android
-- Fail: `Kos-Sekolah-v1.apk` (Trusted Web Activity via Bubblewrap, package `com.mohdzulfadhli.kossekolah`, minSdk 24 / Android 7+).
-- Muat turun: https://mohdzulfadhli387-glitch.github.io/Kos-sekolah-anak/Kos-Sekolah-v1.apk
+- Fail: `Pengurus-Sekolah-v2.apk` (Trusted Web Activity via Bubblewrap, package `com.mohdzulfadhli.kossekolah`, minSdk 24 / Android 7+).
+- Muat turun: https://mohdzulfadhli387-glitch.github.io/Kos-sekolah-anak/Pengurus-Sekolah-v2.apk
 - Projek sumber: `/workspace/kos-sekolah-apk` (twa-manifest.json, android.keystore).
 - Untuk buka tanpa bar alamat, perlu `https://mohdzulfadhli387-glitch.github.io/.well-known/assetlinks.json` (fail `assetlinks.json` di folder ini) dalam repo `mohdzulfadhli387-glitch.github.io`.
 - Bina semula: `cd /workspace/kos-sekolah-apk && BUBBLEWRAP_KEYSTORE_PASSWORD=$(cat keystore-password.txt) BUBBLEWRAP_KEY_PASSWORD=$(cat keystore-password.txt) bubblewrap build --skipPwaValidation`

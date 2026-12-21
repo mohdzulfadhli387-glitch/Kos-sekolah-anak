@@ -1,15 +1,15 @@
-/* Kos Sekolah — service worker
+/* Pengurus Sekolah — service worker
    Tujuan: (1) benarkan app "dipasang" (Install app) di telefon,
            (2) simpan fail app dalam telefon supaya boleh dibuka tanpa internet.
    Data (Supabase) TIDAK disimpan — sentiasa ambil dari internet. */
-const CACHE = 'kos-sekolah-v5';
+const CACHE = 'kos-sekolah-v6';
 // Mesti sama dengan URL yang diminta index.html (termasuk ?v=)
 const ASET = [
   './',
   './index.html',
-  './style.css?v=5',
+  './style.css?v=6',
   './config.js?v=1',
-  './app.js?v=6',
+  './app.js?v=7',
   './lib/supabase.js',
   './lib/jspdf.umd.min.js',
   './manifest.json',

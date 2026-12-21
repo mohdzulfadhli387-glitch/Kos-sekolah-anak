@@ -1,5 +1,5 @@
 /* ============================================================
-   Kos Sekolah — app.js
+   Pengurus Sekolah — app.js
    Rekod yuran & barang persekolahan anak (sekolah pagi + agama)
    Data: Supabase (jadual fees_children, fees_items, fees_payments)
    ============================================================ */
@@ -162,8 +162,8 @@ function errorHTML(msg) {
 
 function loginHTML() {
   return `<div class="auth"><div class="auth-card">
-    <div class="logo">🏫</div>
-    <h1>Kos Sekolah</h1>
+    <img class="logo-img" src="icon-192.png" alt="Logo Pengurus Sekolah">
+    <h1>Pengurus Sekolah</h1>
     <p class="muted">Yuran &amp; barang persekolahan anak — sekolah kebangsaan, sekolah agama &amp; sekolah menengah.</p>
     <form data-form="login">
       <label>E-mel<input name="email" type="email" autocomplete="username" required></label>
@@ -268,7 +268,7 @@ function homeHTML() {
     </button>`;
   }).join('');
 
-  return `${header('Kos Sekolah')}
+  return `${header('Pengurus Sekolah')}
   <main>
     ${heroHTML(g, state.tahun)}
 
@@ -468,7 +468,7 @@ function binaPDF(tahun) {
 
   const garisKaki = () => {
     doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...KELABU);
-    doc.text('Kos Sekolah - Tahun ' + y, M, H - 8);
+    doc.text('Pengurus Sekolah - Tahun ' + y, M, H - 8);
     const n = doc.internal.getNumberOfPages();
     doc.text('Halaman ' + doc.internal.getCurrentPageInfo().pageNumber + ' / ' + n, W - M, H - 8, { align: 'right' });
   };
@@ -484,7 +484,7 @@ function binaPDF(tahun) {
   /* --- kepala --- */
   doc.setFillColor(...UNGU); doc.rect(0, 0, W, 20, 'F');
   doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(15);
-  doc.text('KOS SEKOLAH', M, 10);
+  doc.text('PENGURUS SEKOLAH', M, 10);
   doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5);
   doc.text('Laporan yuran & barang persekolahan anak', M, 15.5);
   doc.setFont('helvetica', 'bold'); doc.setFontSize(13);
@@ -607,7 +607,7 @@ function binaPDF(tahun) {
 }
 
 async function kongsiPDF(tahun) {
-  const nama = 'kos-sekolah-' + tahun + '.pdf';
+  const nama = 'pengurus-sekolah-' + tahun + '.pdf';
   const blob = binaPDF(tahun).output('blob');
   const fail = new File([blob], nama, { type: 'application/pdf' });
   if (navigator.canShare && navigator.canShare({ files: [fail] })) {
@@ -636,7 +636,7 @@ const csvLine = arr => arr.map(csvCell).join(',');
 function csvEksport(tahun) {
   const y = Number(tahun);
   const rows = [];
-  rows.push(csvLine(['KOS SEKOLAH — EKSPORT', 'Tahun ' + y, 'Dijana ' + new Date().toLocaleString('ms-MY')]));
+  rows.push(csvLine(['PENGURUS SEKOLAH — EKSPORT', 'Tahun ' + y, 'Dijana ' + new Date().toLocaleString('ms-MY')]));
 
   rows.push('');
   rows.push(csvLine(['BAHAGIAN 1: ITEM & YURAN']));
@@ -972,7 +972,7 @@ async function loadAll() {
   // Semak allowlist
   const { data: allowed, error: e0 } = await sb.rpc('is_fees_user');
   if (e0) { state.error = mesejRalat(e0); state.booting = false; render(); return; }
-  if (!allowed) { state.error = 'Akaun ini tiada akses ke app Kos Sekolah.'; state.booting = false; render(); return; }
+  if (!allowed) { state.error = 'Akaun ini tiada akses ke app Pengurus Sekolah.'; state.booting = false; render(); return; }
   await reload();
   state.booting = false;
   render();
@@ -1004,7 +1004,7 @@ function muatTurunJSON(nama, objek) {
 }
 
 function muatTurunSandaran() {
-  muatTurunJSON('kos-sekolah-sandaran-' + todayISO() + '.json', {
+  muatTurunJSON('pengurus-sekolah-sandaran-' + todayISO() + '.json', {
     app: 'kos-sekolah',
     version: 1,
     dimuat_turun: new Date().toISOString(),
@@ -1060,7 +1060,7 @@ document.addEventListener('click', async (e) => {
   if (act === 'katalog') { state.route = { name: 'katalog' }; state.sheet = null; render(); return; }
   if (act === 'export') {
     try {
-      muatTurunCSV('kos-sekolah-' + state.tahun + '.csv', csvEksport(state.tahun));
+      muatTurunCSV('pengurus-sekolah-' + state.tahun + '.csv', csvEksport(state.tahun));
     } catch (err) { toastMsg('Gagal eksport: ' + (err && err.message ? err.message : err)); }
     return;
   }

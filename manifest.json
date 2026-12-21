@@ -1,6 +1,6 @@
 {
-  "name": "Kos Sekolah",
-  "short_name": "Kos Sekolah",
+  "name": "Pengurus Sekolah",
+  "short_name": "Pengurus Sekolah",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#faf7ff",
