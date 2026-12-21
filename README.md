@@ -90,8 +90,19 @@ Kalau tak mahu akaun berasingan, boleh guna satu akaun yang sama berdua.
 
 - Kiraan di app dibuat dalam `app.js` (`childSummary`, `grandSummary`), dengan view SQL
   `v_fees_ringkasan` sebagai rujukan/validasi. Kedua-duanya beri angka sama.
-- Padam anak → semua item & bayarannya padam sekali (cascade). Padam item → semua bayarannya padam.
-- Tekan bulatan ✓ pada item yang sudah siap → tanya untuk **buang semua bayaran** item itu (utk silap tekan).
+- Padam anak / item / bayaran → dipindah ke **Sampah** (`deleted_at`), boleh dipulihkan dalam 30 hari.
+  Selepas 30 hari, `pg_cron` (`fees-purge-trash`, Isnin 03:30 MYT) buang kekal.
+- Padam kekal dari skrin Sampah perlu taip `PADAM`.
+- Item pendua dihalang oleh unique index `fees_items_uniq_active` (anak + tahun + sesi + nama, rekod aktif sahaja).
+- Trigger `fees_payments_had` kunci baris item (`for update`) dan tolak tarikh bayaran masa hadapan.
+- Tekan bulatan ✓ pada item yang sudah siap → tanya untuk **buang semua bayaran** item itu (masuk Sampah).
+- Sandaran automatik: `fees_backups` (JSON semua jadual) setiap Isnin 03:00 MYT, simpan 8 salinan terakhir.
+  Butang **⬇️ Sandaran** di skrin utama muat turun JSON penuh (termasuk Sampah).
+- **Lupa kata laluan**: pautan di skrin log masuk hantar e-mel set semula (Supabase Auth).
+  Redirect URL mesti ada dalam Supabase → Authentication → URL Configuration:
+  `https://mohdzulfadhli387-glitch.github.io/Kos-sekolah-anak/`.
+- Migrasi baharu: `supabase/007_solid.sql` (Fasa 0/1) dan `supabase/008_sandaran.sql` (Fasa 2).
+- `index.html` ada CSP meta (hanya benarkan script/style sendiri + sambungan ke Supabase).
 
 ## APK Android
 - Fail: `Kos-Sekolah-v1.apk` (Trusted Web Activity via Bubblewrap, package `com.mohdzulfadhli.kossekolah`, minSdk 24 / Android 7+).

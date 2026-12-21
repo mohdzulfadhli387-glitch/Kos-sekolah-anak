@@ -29,17 +29,22 @@ const tahunSelect = () => `<select data-change="tahun" aria-label="Tahun">${year
 const state = {
   session: null,
   booting: true,
+  recovery: false,            // sedang set semula kata laluan (pautan e-mel)
   error: null,
   children: [],
   items: [],
   payments: [],
   katalog: [],
+  trash: { children: [], items: [], payments: [] },   // rekod dipadam (boleh pulih 30 hari)
+  raw: { children: [], items: [], payments: [], katalog: [] },   // semua baris (termasuk sampah)
+  backupAt: null,             // masa sandaran automatik terakhir (Supabase)
   tahun: new Date().getFullYear(),
-  route: { name: 'home' },    // home | child | ringkasan
+  route: { name: 'home' },    // home | child | ringkasan | katalog | sampah
   childId: null,
   tab: 'pagi',                // pagi | agama | menengah
   sheet: null                 // { type, id, prefill }
 };
+const nSampah = () => state.trash.children.length + state.trash.items.length + state.trash.payments.length;
 
 /* ---------------- helpers ---------------- */
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -130,12 +135,14 @@ function sortedItems(childId, tahun, tab) {
 function render() {
   const app = document.getElementById('app');
   if (state.booting) { app.innerHTML = '<div class="boot"><div class="spinner"></div></div>'; renderSheet(); return; }
+  if (state.recovery && state.session) { app.innerHTML = resetHTML(); renderSheet(); return; }
   if (!state.session) { app.innerHTML = loginHTML(); renderSheet(); return; }
   if (state.error) { app.innerHTML = errorHTML(state.error); renderSheet(); return; }
 
   if (state.route.name === 'child' && childById(state.childId)) app.innerHTML = childHTML();
   else if (state.route.name === 'ringkasan') app.innerHTML = ringkasanHTML();
   else if (state.route.name === 'katalog') app.innerHTML = katalogHTML();
+  else if (state.route.name === 'sampah') app.innerHTML = sampahHTML();
   else app.innerHTML = homeHTML();
 
   renderSheet();
@@ -162,6 +169,23 @@ function loginHTML() {
       <label>E-mel<input name="email" type="email" autocomplete="username" required></label>
       <label>Kata laluan<input name="password" type="password" autocomplete="current-password" required></label>
       <button class="btn primary big">Masuk</button>
+    </form>
+    <button type="button" class="link-btn" data-act="forgot">Lupa kata laluan?</button>
+    ${state.error ? `<p class="err">${esc(state.error)}</p>` : ''}
+  </div>
+  <p class="auth-foot">🤍 Suami isteri · satu akaun · data dikongsi</p>
+  </div>`;
+}
+
+function resetHTML() {
+  return `<div class="auth"><div class="auth-card">
+    <div class="logo">🔐</div>
+    <h1>Kata laluan baharu</h1>
+    <p class="muted">Masukkan kata laluan baharu — sekurang-kurangnya 12 aksara.</p>
+    <form data-form="reset">
+      <label>Kata laluan baharu<input name="password" type="password" autocomplete="new-password" minlength="12" required></label>
+      <label>Ulang kata laluan<input name="password2" type="password" autocomplete="new-password" minlength="12" required></label>
+      <button class="btn primary big">Simpan kata laluan</button>
     </form>
     ${state.error ? `<p class="err">${esc(state.error)}</p>` : ''}
   </div>
@@ -271,8 +295,58 @@ function homeHTML() {
       <button class="qa" data-act="export"><span class="qa-ico qa-3">📥</span><span><b>Eksport CSV</b><small>${state.tahun}</small></span></button>
       <button class="qa" data-act="pdf"><span class="qa-ico qa-4">🧾</span><span><b>PDF</b><small>kongsi / simpan</small></span></button>
     </div>
-    <div style="height:10px"></div>
+    <div class="row2">
+      <button class="btn" data-act="sampah">🗑 Sampah${nSampah() ? ' (' + nSampah() + ')' : ''}</button>
+      <button class="btn" data-act="backup">⬇️ Sandaran</button>
+    </div>
+    ${state.backupAt ? `<p class="note center">Sandaran automatik terakhir: ${esc(new Date(state.backupAt).toLocaleDateString('ms-MY', { day: 'numeric', month: 'short', year: 'numeric' }))}</p>` : ''}
+    <div style="height:6px"></div>
     <button class="btn ghost" data-act="logout">Keluar</button>
+  </main>`;
+}
+
+function sampahHTML() {
+  const t = state.trash;
+  const tar = iso => {
+    if (!iso) return '';
+    try { return new Date(iso).toLocaleDateString('ms-MY', { day: 'numeric', month: 'short', year: 'numeric' }); }
+    catch (err) { return ''; }
+  };
+  const anakMap = new Map(state.raw.children.map(c => [c.id, c]));
+  const itemMap = new Map(state.raw.items.map(i => [i.id, i]));
+  const kad = (kind, id, tajuk, sub, jumlah, label) => `<div class="trash-card">
+      <div class="trash-head">
+        <div style="min-width:0">
+          <b>${esc(tajuk)}</b>
+          <div class="it-sub">${sub}</div>
+        </div>
+        ${jumlah != null ? `<b>${rm(jumlah)}</b>` : ''}
+      </div>
+      <div class="row2">
+        <button class="btn soft sm" data-act="restore-${kind}" data-id="${id}">↩ Pulih</button>
+        <button class="btn danger sm" data-act="purge-${kind}" data-id="${id}" data-label="${esc(label)}">🗑 Padam kekal</button>
+      </div>
+    </div>`;
+
+  const anak = t.children.map(c => kad('child', c.id, c.nama, 'Anak · dibuang ' + tar(c.deleted_at), null, c.nama)).join('');
+  const item = t.items.map(i => {
+    const c = anakMap.get(i.child_id);
+    return kad('item', i.id, i.nama, esc((c ? c.nama : '?') + ' · ' + (SESI[i.sesi] || SESI.kongsi).short + ' · ' + i.tahun + ' · dibuang ' + tar(i.deleted_at)), itemTotal(i), i.nama);
+  }).join('');
+  const bayar = t.payments.map(p => {
+    const it = itemMap.get(p.item_id);
+    const c = it ? anakMap.get(it.child_id) : null;
+    return kad('pay', p.id, (it ? it.nama : 'Bayaran'), esc([c ? c.nama : '', 'bayar ' + fmtDate(p.tarikh), 'dibuang ' + tar(p.deleted_at)].filter(Boolean).join(' · ')), num(p.jumlah), it ? it.nama : 'Bayaran');
+  }).join('');
+
+  const kosong = !anak && !item && !bayar;
+  return `${header('Sampah', 'home', { badge: '🗑', tahun: false })}
+  <main>
+    <p class="note" style="margin-top:0">Rekod yang dipadam disimpan di sini selama <b>30 hari</b>. Lepas itu ia dibuang automatik. Tekan <b>↩ Pulih</b> kalau tersilap padam.</p>
+    ${kosong ? '<div class="card center muted" style="padding:24px">Sampah kosong.</div>' : ''}
+    ${anak ? `<div class="sec-title">Anak (${t.children.length})</div><div class="row-gap">${anak}</div>` : ''}
+    ${item ? `<div class="sec-title">Item (${t.items.length})</div><div class="row-gap">${item}</div>` : ''}
+    ${bayar ? `<div class="sec-title">Bayaran (${t.payments.length})</div><div class="row-gap">${bayar}</div>` : ''}
   </main>`;
 }
 
@@ -714,6 +788,8 @@ function renderSheet() {
   else if (s.type === 'itemDetail') inner = itemDetailHTML(itemById(s.id));
   else if (s.type === 'katForm') inner = katFormHTML(s.id ? state.katalog.find(k => k.id === s.id) : null);
   else if (s.type === 'pakej') inner = pakejHTML();
+  else if (s.type === 'forgot') inner = forgotHTML();
+  else if (s.type === 'purge') inner = purgeHTML(s);
   wrap.className = 'sheet-wrap open';
   wrap.innerHTML = sheetShell(inner);
   wrap.setAttribute('aria-hidden', 'false');
@@ -724,6 +800,24 @@ function sheetHead(title, sub) {
     <div><h2>${esc(title)}</h2>${sub ? `<p class="sub">${sub}</p>` : ''}</div>
     <button class="x" data-act="close-sheet" aria-label="Tutup">✕</button>
   </div>`;
+}
+
+function forgotHTML() {
+  return `${sheetHead('Lupa kata laluan', 'Masukkan e-mel akaun. Kami hantar pautan untuk set semula kata laluan.')}
+  <form data-form="forgot">
+    <label>E-mel<input name="email" type="email" autocomplete="username" required></label>
+    <button class="btn primary big">Hantar pautan</button>
+  </form>
+  <p class="note">Kalau e-mel tak sampai dalam beberapa minit, semak folder Spam. Had hantar e-mel Supabase: 2 sejam.</p>`;
+}
+
+function purgeHTML(s) {
+  return `${sheetHead('Padam kekal', 'Rekod ini akan dibuang terus dan tak boleh dipulihkan.')}
+  <form data-form="purge" data-kind="${esc(s.kind)}" data-id="${esc(s.id)}">
+    <p class="muted" style="margin:0 0 8px">Taip <b>PADAM</b> untuk sahkan: <b>${esc(s.label || 'rekod ini')}</b></p>
+    <label>Taip PADAM<input name="sah" autocomplete="off" autocapitalize="characters" required></label>
+    <button class="btn danger big">Padam kekal</button>
+  </form>`;
 }
 
 function childFormHTML(c) {
@@ -846,18 +940,29 @@ async function ambilSemua(bina) {
 }
 
 async function reload() {
-  const [c, i, p, k] = await Promise.all([
-    ambilSemua(() => sb.from('fees_children').select('*').order('sort_order').order('created_at')),
-    ambilSemua(() => sb.from('fees_items').select('*').order('sort_order').order('created_at')),
-    ambilSemua(() => sb.from('fees_payments').select('*').order('tarikh')),
-    ambilSemua(() => sb.from('fees_katalog').select('*').order('sort_order').order('created_at'))
+  const [c, i, p, k, b] = await Promise.all([
+    ambilSemua(() => sb.from('fees_children').select('*').order('sort_order').order('created_at').order('id')),
+    ambilSemua(() => sb.from('fees_items').select('*').order('sort_order').order('created_at').order('id')),
+    ambilSemua(() => sb.from('fees_payments').select('*').order('tarikh').order('id')),
+    ambilSemua(() => sb.from('fees_katalog').select('*').order('sort_order').order('created_at').order('id')),
+    sb.from('fees_backups').select('created_at').order('created_at', { ascending: false }).limit(1)
   ]);
   const ralat = c.error || i.error || p.error || k.error;
   if (ralat) { state.error = mesejRalat(ralat); render(); return false; }
-  state.children = c.data || [];
-  state.items = i.data || [];
-  state.payments = p.data || [];
-  state.katalog = k.data || [];
+  const raw = { children: c.data || [], items: i.data || [], payments: p.data || [], katalog: k.data || [] };
+  state.raw = raw;
+  state.katalog = raw.katalog;
+  state.children = raw.children.filter(x => !x.deleted_at);
+  const anakAktif = new Set(state.children.map(x => x.id));
+  state.items = raw.items.filter(x => !x.deleted_at && anakAktif.has(x.child_id));
+  const itemAktif = new Set(state.items.map(x => x.id));
+  state.payments = raw.payments.filter(x => !x.deleted_at && itemAktif.has(x.item_id));
+  state.trash = {
+    children: raw.children.filter(x => x.deleted_at),
+    items: raw.items.filter(x => x.deleted_at && anakAktif.has(x.child_id)),
+    payments: raw.payments.filter(x => x.deleted_at && itemAktif.has(x.item_id))
+  };
+  state.backupAt = (b && b.data && b.data[0] && b.data[0].created_at) || null;
   state.error = null;
   return true;
 }
@@ -873,7 +978,51 @@ async function loadAll() {
   render();
 }
 
-function toastMsg(m) { alert(m); }
+let _toastTimer = null;
+function toastMsg(m) {
+  let el = document.getElementById('toast');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'toast';
+    el.setAttribute('role', 'status');
+    el.setAttribute('aria-live', 'polite');
+    document.body.appendChild(el);
+  }
+  el.textContent = m;
+  el.classList.add('show');
+  clearTimeout(_toastTimer);
+  _toastTimer = setTimeout(() => el.classList.remove('show'), 3400);
+}
+
+function muatTurunJSON(nama, objek) {
+  const blob = new Blob([JSON.stringify(objek, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = nama;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+function muatTurunSandaran() {
+  muatTurunJSON('kos-sekolah-sandaran-' + todayISO() + '.json', {
+    app: 'kos-sekolah',
+    version: 1,
+    dimuat_turun: new Date().toISOString(),
+    fees_children: state.raw.children,
+    fees_items: state.raw.items,
+    fees_payments: state.raw.payments,
+    fees_katalog: state.raw.katalog
+  });
+  toastMsg('Fail sandaran dimuat turun.');
+}
+
+const mesejSimpan = e => {
+  const m = mesejRalat(e);
+  if (/fees_items_uniq_active|duplicate key/i.test(m)) return 'Item dengan nama sama untuk anak, tahun & sesi ini sudah ada.';
+  if (/Tarikh bayaran tidak boleh/i.test(m)) return 'Tarikh bayaran tidak boleh pada masa hadapan.';
+  if (/melebihi baki/i.test(m)) return m;
+  return 'Gagal simpan: ' + m;
+};
 
 document.addEventListener('click', async (e) => {
   const el = e.target.closest('[data-act]');
@@ -895,8 +1044,11 @@ document.addEventListener('click', async (e) => {
 
   if (act === 'logout') {
     await sb.auth.signOut();
-    state.session = null; state.sheet = null; state.error = null;
+    state.session = null; state.sheet = null; state.error = null; state.recovery = false;
     state.children = []; state.items = []; state.payments = []; state.katalog = [];
+    state.trash = { children: [], items: [], payments: [] };
+    state.raw = { children: [], items: [], payments: [], katalog: [] };
+    state.backupAt = null;
     state.childId = null; state.route = { name: 'home' }; state._kunci = null;
     render(); return;
   }
@@ -916,6 +1068,35 @@ document.addEventListener('click', async (e) => {
     try { await kongsiPDF(state.tahun); }
     catch (err) { toastMsg('Gagal buat PDF: ' + (err && err.message ? err.message : err)); }
     return;
+  }
+  if (act === 'sampah') { state.route = { name: 'sampah' }; state.sheet = null; render(); return; }
+  if (act === 'forgot') { state.sheet = { type: 'forgot' }; renderSheet(); return; }
+  if (act === 'backup') { try { muatTurunSandaran(); } catch (err) { toastMsg('Gagal muat turun sandaran.'); } return; }
+  if (act === 'purge-child' || act === 'purge-item' || act === 'purge-pay') {
+    state.sheet = { type: 'purge', kind: act.slice(6), id, label: el.dataset.label || '' };
+    renderSheet(); return;
+  }
+  if (act === 'restore-child') {
+    const { error } = await sb.from('fees_children').update({ deleted_at: null }).eq('id', id);
+    if (error) { toastMsg('Gagal pulih: ' + mesejRalat(error)); return; }
+    await reload(); render(); toastMsg('Anak dipulihkan.'); return;
+  }
+  if (act === 'restore-item') {
+    const { error } = await sb.from('fees_items').update({ deleted_at: null }).eq('id', id);
+    if (error) { toastMsg('Gagal pulih: ' + mesejSimpan(error)); return; }
+    await reload(); render(); toastMsg('Item dipulihkan.'); return;
+  }
+  if (act === 'restore-pay') {
+    const p = state.raw.payments.find(x => x.id === id);
+    const it = p ? state.raw.items.find(x => x.id === p.item_id) : null;
+    if (!p || !it) { await reload(); render(); return; }
+    if (paidOf(it.id) + num(p.jumlah) > itemTotal(it) + 0.01) {
+      toastMsg('Tak boleh pulih: jumlah bayaran akan melebihi harga item (' + rm(itemTotal(it)) + ').');
+      return;
+    }
+    const { error } = await sb.from('fees_payments').update({ deleted_at: null }).eq('id', id);
+    if (error) { toastMsg('Gagal pulih: ' + mesejSimpan(error)); return; }
+    await reload(); render(); toastMsg('Bayaran dipulihkan.'); return;
   }
   if (act === 'new-kat') { state.sheet = { type: 'katForm', id: null }; renderSheet(); return; }
   if (act === 'edit-kat') { state.sheet = { type: 'katForm', id }; renderSheet(); return; }
@@ -941,40 +1122,40 @@ document.addEventListener('click', async (e) => {
     const it = itemById(id);
     if (!it) return;
     if (itemStatus(it) === 'siap') {
-      if (!confirm('Buang semua bayaran untuk “' + it.nama + '”?\nItem akan jadi “Belum” semula.')) return;
-      const { error } = await sb.from('fees_payments').delete().eq('item_id', it.id);
+      if (!confirm('Buang semua bayaran untuk “' + it.nama + '”?\nItem akan jadi “Belum” semula. Bayaran boleh dipulihkan dalam Sampah (30 hari).')) return;
+      const { error } = await sb.from('fees_payments').update({ deleted_at: new Date().toISOString() }).eq('item_id', it.id).is('deleted_at', null);
       if (error) { toastMsg('Gagal: ' + mesejRalat(error)); return; }
-      state.sheet = null; await reload(); render(); return;
+      state.sheet = null; await reload(); render(); toastMsg('Bayaran dipindah ke Sampah.'); return;
     }
     const baki = Math.max(0, sen(itemTotal(it) - paidOf(it.id)));
     state.sheet = { type: 'bayar', id, prefill: baki }; renderSheet(); return;
   }
 
   if (act === 'del-pay') {
-    if (!confirm('Padam bayaran ini?')) return;
-    const { error } = await sb.from('fees_payments').delete().eq('id', id);
+    if (!confirm('Buang bayaran ini? Ia dipindah ke Sampah dan boleh dipulihkan dalam 30 hari.')) return;
+    const { error } = await sb.from('fees_payments').update({ deleted_at: new Date().toISOString() }).eq('id', id);
     if (error) { toastMsg('Gagal: ' + mesejRalat(error)); return; }
     await reload();
     // kekal dalam detail item
-    renderSheet(); render(); return;
+    renderSheet(); render(); toastMsg('Bayaran dipindah ke Sampah.'); return;
   }
 
   if (act === 'delete-item') {
     const it = itemById(id);
     if (!it) return;
-    if (!confirm('Padam item “' + it.nama + '” beserta semua bayarannya?')) return;
-    const { error } = await sb.from('fees_items').delete().eq('id', id);
+    if (!confirm('Buang item “' + it.nama + '” beserta bayarannya? Ia dipindah ke Sampah dan boleh dipulihkan dalam 30 hari.')) return;
+    const { error } = await sb.from('fees_items').update({ deleted_at: new Date().toISOString() }).eq('id', id);
     if (error) { toastMsg('Gagal: ' + mesejRalat(error)); return; }
-    state.sheet = null; await reload(); render(); return;
+    state.sheet = null; await reload(); render(); toastMsg('Item dipindah ke Sampah.'); return;
   }
 
   if (act === 'delete-child') {
     const c = childById(id);
     if (!c) return;
-    if (!confirm('Padam “' + c.nama + '” beserta SEMUA item & bayarannya? Tindakan ini tak boleh diundur.')) return;
-    const { error } = await sb.from('fees_children').delete().eq('id', id);
+    if (!confirm('Buang “' + c.nama + '” beserta SEMUA item & bayarannya? Ia dipindah ke Sampah dan boleh dipulihkan dalam 30 hari.')) return;
+    const { error } = await sb.from('fees_children').update({ deleted_at: new Date().toISOString() }).eq('id', id);
     if (error) { toastMsg('Gagal: ' + mesejRalat(error)); return; }
-    state.sheet = null; state.route = { name: 'home' }; await reload(); render(); return;
+    state.sheet = null; state.route = { name: 'home' }; await reload(); render(); toastMsg(c.nama + ' dipindah ke Sampah.'); return;
   }
 });
 
@@ -1003,6 +1184,40 @@ document.addEventListener('submit', async (e) => {
       state.error = null;
       state.session = (signIn && signIn.session) || (await sb.auth.getSession()).data.session;
       await loadAll();
+      return;
+    }
+
+    if (kind === 'forgot') {
+      const email = String(fd.get('email') || '').trim();
+      const redirectTo = location.origin + location.pathname;
+      const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo });
+      if (error && /rate limit|too many/i.test(error.message)) { toastMsg('Terlalu banyak cubaan. Cuba lagi sejam kemudian.'); return; }
+      if (error && !/not found|user/i.test(error.message)) { toastMsg('Gagal hantar: ' + mesejRalat(error)); return; }
+      state.sheet = null; renderSheet();
+      toastMsg('Kalau e-mel itu berdaftar, pautan set semula telah dihantar. Semak peti masuk & Spam.');
+      return;
+    }
+
+    if (kind === 'reset') {
+      const p1 = String(fd.get('password') || ''), p2 = String(fd.get('password2') || '');
+      if (p1.length < 12) { toastMsg('Kata laluan perlu sekurang-kurangnya 12 aksara.'); return; }
+      if (p1 !== p2) { toastMsg('Kata laluan tidak sama. Taip semula.'); return; }
+      const { error } = await sb.auth.updateUser({ password: p1 });
+      if (error) { toastMsg('Gagal: ' + mesejRalat(error)); return; }
+      state.recovery = false; state.error = null;
+      try { history.replaceState(null, '', location.pathname); } catch (err) {}
+      toastMsg('Kata laluan berjaya dikemas kini.');
+      await loadAll();
+      return;
+    }
+
+    if (kind === 'purge') {
+      if (String(fd.get('sah') || '').trim().toUpperCase() !== 'PADAM') { toastMsg('Taip PADAM untuk sahkan.'); return; }
+      const k2 = f.dataset.kind;
+      const table = k2 === 'child' ? 'fees_children' : k2 === 'item' ? 'fees_items' : 'fees_payments';
+      const { error } = await sb.from(table).delete().eq('id', f.dataset.id);
+      if (error) { toastMsg('Gagal: ' + mesejRalat(error)); return; }
+      state.sheet = null; await reload(); render(); toastMsg('Rekod dipadam kekal.');
       return;
     }
 
@@ -1046,7 +1261,7 @@ document.addEventListener('submit', async (e) => {
       }
       const res = id ? await sb.from('fees_items').update(payload).eq('id', id)
                      : await sb.from('fees_items').insert(payload);
-      if (res.error) { toastMsg('Gagal simpan: ' + mesejRalat(res.error)); return; }
+      if (res.error) { toastMsg(mesejSimpan(res.error)); return; }
       state.tahun = payload.tahun;
       state.sheet = null; await reload(); render(); return;
     }
@@ -1073,6 +1288,8 @@ document.addEventListener('submit', async (e) => {
       const ids = fd.getAll('kat');
       if (!ids.length) { toastMsg('Tick sekurang-kurangnya satu item.'); return; }
       if (!childById(state.childId)) { state.sheet = null; await reload(); render(); return; }
+      const kunci = x => [x.sesi, String(x.nama).trim().toLowerCase()].join('|');
+      const ada = new Set(itemsFor(state.childId, state.tahun).map(kunci));
       const rows = state.katalog.filter(k => ids.includes(k.id)).map(k => ({
         child_id: state.childId,
         nama: k.nama,
@@ -1081,10 +1298,11 @@ document.addEventListener('submit', async (e) => {
         harga: num(k.harga),
         kuantiti: num(k.kuantiti),
         tahun: state.tahun
-      }));
+      })).filter(r => !ada.has(kunci(r)));
+      if (!rows.length) { state.sheet = null; renderSheet(); toastMsg('Semua item yang ditanda sudah ada.'); return; }
       const { error } = await sb.from('fees_items').insert(rows);
-      if (error) { toastMsg('Gagal: ' + mesejRalat(error)); return; }
-      state.sheet = null; await reload(); render(); return;
+      if (error) { toastMsg(mesejSimpan(error)); return; }
+      state.sheet = null; await reload(); render(); toastMsg(rows.length + ' item ditambah.'); return;
     }
 
     if (kind === 'bayar') {
@@ -1098,6 +1316,7 @@ document.addEventListener('submit', async (e) => {
         nota: String(fd.get('nota') || '').trim() || null
       };
       if (!Number.isFinite(payload.jumlah) || !(payload.jumlah > 0)) { toastMsg('Jumlah mesti lebih 0.'); return; }
+      if (payload.tarikh > todayISO()) { toastMsg('Tarikh bayaran tak boleh pada masa hadapan.'); return; }
       const it = itemById(itemId);
       if (!it) { state.sheet = null; await reload(); render(); return; }
       const baki = Math.max(0, sen(itemTotal(it) - paidOf(it.id)));
@@ -1106,7 +1325,7 @@ document.addEventListener('submit', async (e) => {
         return;
       }
       const { error } = await sb.from('fees_payments').insert(payload);
-      if (error) { toastMsg('Gagal simpan: ' + error.message); return; }
+      if (error) { toastMsg(mesejSimpan(error)); return; }
       await reload();
       // selepas simpan: tutup sheet bayar dan balik ke senarai
       state.sheet = null; render(); return;
@@ -1118,11 +1337,25 @@ document.addEventListener('submit', async (e) => {
 
 /* ---------------- boot ---------------- */
 (async function boot() {
+  if (/[?#&]type=recovery/.test(String(window.location.hash || '') + String(window.location.search || ''))) state.recovery = true;
+
+  sb.auth.onAuthStateChange((evt, s) => {
+    if (evt === 'PASSWORD_RECOVERY') {
+      state.recovery = true; state.session = s; state.booting = false; render(); return;
+    }
+    if (!s && state.session) { state.session = null; state.booting = false; state.sheet = null; render(); }
+  });
+
   const { data: { session } } = await sb.auth.getSession();
   state.session = session;
+  if (state.recovery && session) { state.booting = false; render(); return; }
   if (session) { await loadAll(); }
   else { state.booting = false; render(); }
-  sb.auth.onAuthStateChange((_evt, s) => {
-    if (!s && state.session) { state.session = null; state.booting = false; render(); }
-  });
 })();
+
+// Bila balik ke app dari tab lain (cth isteri baru simpan sesuatu), muat semula data
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  if (!state.session || state.booting || state.sheet || state.recovery) return;
+  reload().then(ok => { if (ok) render(); });
+});

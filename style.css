@@ -89,9 +89,10 @@ body {
   line-height: 1.45;
   -webkit-text-size-adjust: 100%;
   min-height: 100vh;
+  min-height: 100dvh;
 }
 button, input, select, textarea { font: inherit; color: inherit; }
-button { cursor: pointer; }
+button { cursor: pointer; touch-action: manipulation; }
 h1, h2, h3 { margin: 0; }
 
 /* ---------- boot / loading ---------- */
@@ -105,7 +106,7 @@ h1, h2, h3 { margin: 0; }
 
 /* ---------- login ---------- */
 .auth {
-  min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 14px; padding: 28px 18px; position: relative; overflow: hidden;
   background: var(--grad);
 }
@@ -147,11 +148,11 @@ h1, h2, h3 { margin: 0; }
 .top-actions { display: flex; align-items: center; gap: 7px; }
 .top select {
   width: auto; border: 1px solid var(--line); background: var(--card); border-radius: 999px;
-  padding: 7px 10px; font-weight: 750; font-size: 14px; color: var(--ink);
+  padding: 7px 10px; font-weight: 750; font-size: 16px; min-height: 40px; color: var(--ink);
   box-shadow: var(--shadow-sm); outline: none;
 }
 .icon-btn {
-  width: 36px; height: 36px; border-radius: 12px; border: 1px solid var(--line);
+  width: 40px; height: 40px; border-radius: 13px; border: 1px solid var(--line);
   background: var(--card); font-size: 16px; color: var(--ink);
   display: inline-flex; align-items: center; justify-content: center;
   flex: 0 0 auto; box-shadow: var(--shadow-sm); padding: 0;
@@ -187,7 +188,7 @@ main { padding: 14px 14px calc(38px + env(safe-area-inset-bottom)); max-width: 6
 .btn.big { padding: 15px 16px; font-size: 16.5px; border-radius: 18px; }
 .btn + .btn { margin-top: 10px; }
 .btn[disabled] { opacity: .55; }
-.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.row2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
 .row2 .btn + .btn { margin-top: 0; }
 
 /* ---------- hero (jumlah keseluruhan) ---------- */
@@ -213,12 +214,12 @@ main { padding: 14px 14px calc(38px + env(safe-area-inset-bottom)); max-width: 6
 .hero-prog .progress { flex: 1; height: 8px; background: rgba(255, 255, 255, .24); }
 .hero-prog .progress i { background: var(--grad-gold); }
 .hero-pct { font-size: 12px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.hero-nums { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.hero-nums { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
 .hero-nums > div { background: rgba(255, 255, 255, .16); border-radius: 15px; padding: 8px 11px; }
 .hero-nums > div:last-child { background: rgba(255, 255, 255, .26); }
 .hero-nums small { display: block; font-size: 10.5px; font-weight: 700; opacity: .82; text-transform: uppercase; letter-spacing: .06em; }
 .hero-nums b { font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; }
-.hero-sesi { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-top: 8px; }
+.hero-sesi { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
 .hero-sesi .hs { background: rgba(255, 255, 255, .17); border-radius: 13px; padding: 7px 8px; min-width: 0; }
 .hero-sesi small { display: block; font-size: 10px; font-weight: 700; opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hero-sesi b { font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -254,7 +255,7 @@ main { padding: 14px 14px calc(38px + env(safe-area-inset-bottom)); max-width: 6
 .chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
 .chips .chip { margin-top: 0; }
 
-.mini4 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.mini4 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
 .mini4 .m { background: var(--soft); border: 1px solid var(--line); border-radius: 14px; padding: 9px 10px; min-width: 0; }
 .mini4 small { display: block; color: var(--muted); font-size: 11px; font-weight: 700; margin-bottom: 2px; }
 .mini4 b { font-size: 15.5px; font-weight: 800; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
@@ -288,7 +289,7 @@ main { padding: 14px 14px calc(38px + env(safe-area-inset-bottom)); max-width: 6
   border-radius: 20px; box-shadow: var(--shadow-sm);
 }
 .tab {
-  position: relative; padding: 8px 4px 7px; border-radius: 14px; border: none; background: transparent;
+  position: relative; padding: 10px 4px 9px; min-height: 52px; border-radius: 14px; border: none; background: transparent;
   font-weight: 750; font-size: 12.5px; color: var(--muted);
   display: flex; flex-direction: column; align-items: center; gap: 1px; line-height: 1.12;
 }
@@ -302,7 +303,7 @@ main { padding: 14px 14px calc(38px + env(safe-area-inset-bottom)); max-width: 6
 .tab.active .tab-n { background: #fff; color: #5b21b6; }
 
 /* ---------- strip (per-sesi stats) ---------- */
-.strip { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+.strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
 .strip .s {
   background: var(--card); border-radius: 16px; padding: 9px 10px 10px;
   box-shadow: var(--shadow-sm); border: 1px solid var(--line); border-top: 3px solid var(--brand);
@@ -412,7 +413,7 @@ input:focus, select:focus, textarea:focus {
   border-color: var(--brand); background: var(--card);
   box-shadow: 0 0 0 3px rgba(124, 58, 237, .16);
 }
-.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 10px; }
 .err { color: var(--red); font-size: 13.5px; margin-top: 10px; font-weight: 600; }
 
 /* ---------- bottom sheet ---------- */
@@ -420,7 +421,8 @@ input:focus, select:focus, textarea:focus {
 .sheet-wrap.open { display: block; }
 .sheet-back { position: absolute; inset: 0; background: rgba(18, 10, 38, .55); backdrop-filter: blur(2px); }
 .sheet {
-  position: absolute; left: 0; right: 0; bottom: 0; max-height: 90vh; overflow-y: auto;
+  position: absolute; left: 0; right: 0; bottom: 0; max-height: 90vh; max-height: 90dvh; overflow-y: auto;
+  overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
   background: var(--card); border-radius: 26px 26px 0 0; padding: 10px 16px calc(22px + env(safe-area-inset-bottom));
   box-shadow: 0 -12px 40px rgba(10, 4, 30, .35);
   animation: up .2s ease-out;
@@ -456,4 +458,48 @@ input:focus, select:focus, textarea:focus {
 @media (min-width: 560px) {
   .mini3 { gap: 10px; }
   .hero-big { font-size: 38px; }
+}
+
+/* ---------- mesra mobile (tambahan) ---------- */
+.link-btn {
+  display: block; width: 100%; margin: 10px 0 0; padding: 10px 6px;
+  background: none; border: none; color: var(--brand); font-weight: 700; font-size: 14.5px;
+  text-decoration: underline; text-underline-offset: 3px;
+}
+.btn.sm { padding: 10px 10px; font-size: 13.5px; border-radius: 13px; min-height: 42px; }
+.auth-card { padding-bottom: 20px; }
+
+/* ---------- Sampah ---------- */
+.trash-card {
+  background: var(--card); border: 1px solid var(--line); border-radius: 18px;
+  padding: 12px; box-shadow: var(--shadow-sm);
+}
+.trash-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 4px; }
+.trash-head b { font-size: 15px; }
+.trash-head > b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.trash-card .row2 { margin-top: 8px; }
+
+/* ---------- toast ---------- */
+#toast {
+  position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom));
+  transform: translate(-50%, 16px); z-index: 120;
+  max-width: min(92vw, 460px); padding: 12px 16px; border-radius: 16px;
+  background: rgba(36, 23, 64, .96); color: #fff; font-size: 14px; font-weight: 650; line-height: 1.35;
+  box-shadow: 0 16px 34px -12px rgba(0, 0, 0, .55); text-align: center;
+  opacity: 0; pointer-events: none; transition: opacity .2s ease, transform .2s ease;
+}
+#toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* Skrin kecil (telefon lama / 320-380px): elak teks terlebih & kekalkan selesa tekan */
+@media (max-width: 380px) {
+  main { padding-left: 11px; padding-right: 11px; }
+  .hero { padding: 16px 13px 14px; border-radius: 22px; }
+  .hero-big { font-size: 30px; }
+  .hero-sesi b { font-size: 12px; }
+  .mini4 b { font-size: 14px; }
+  .brand { font-size: 16px; }
+  .tab { font-size: 11.5px; }
+  .btn { padding: 12px 12px; font-size: 15px; }
+  .btn.sm { font-size: 13px; padding: 9px 8px; }
+  .sheet { padding-left: 13px; padding-right: 13px; }
 }
