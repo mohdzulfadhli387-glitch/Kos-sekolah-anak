@@ -2,14 +2,14 @@
    Tujuan: (1) benarkan app "dipasang" (Install app) di telefon,
            (2) simpan fail app dalam telefon supaya boleh dibuka tanpa internet.
    Data (Supabase) TIDAK disimpan — sentiasa ambil dari internet. */
-const CACHE = 'kos-sekolah-v7';
+const CACHE = 'kos-sekolah-v8';
 // Mesti sama dengan URL yang diminta index.html (termasuk ?v=)
 const ASET = [
   './',
   './index.html',
   './style.css?v=7',
   './config.js?v=1',
-  './app.js?v=8',
+  './app.js?v=9',
   './lib/supabase.js',
   './lib/jspdf.umd.min.js',
   './manifest.json',

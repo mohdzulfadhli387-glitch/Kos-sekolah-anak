@@ -793,6 +793,7 @@ function renderSheet() {
   else if (s.type === 'forgot') inner = forgotHTML();
   else if (s.type === 'purge') inner = purgeHTML(s);
   else if (s.type === 'restore') inner = restoreHTML(s);
+  else if (s.type === 'resetLink') inner = resetLinkHTML(s);
   wrap.className = 'sheet-wrap open';
   wrap.innerHTML = sheetShell(inner);
   wrap.setAttribute('aria-hidden', 'false');
@@ -812,6 +813,16 @@ function forgotHTML() {
     <button class="btn primary big">Hantar pautan</button>
   </form>
   <p class="note">Kalau e-mel tak sampai dalam beberapa minit, semak folder Spam. Had hantar e-mel Supabase: 2 sejam.</p>`;
+}
+
+function resetLinkHTML(s) {
+  return `${sheetHead('Set semula kata laluan', 'E-mel dihantar ke ' + esc(s.email || '') + '.')}
+  <p class="muted" style="margin:0 0 8px">Buka e-mel itu, <b>tekan lama</b> butang “Reset password” → pilih <b>Copy link</b> (jangan tekan untuk buka). Kemudian tampal pautan itu di sini:</p>
+  <form data-form="reset-link">
+    <label>Pautan dari e-mel<input name="pautan" inputmode="url" autocomplete="off" required placeholder="https://..."></label>
+    <button class="btn primary big">Teruskan</button>
+  </form>
+  <p class="note">Pautan hanya boleh guna sekali dan sah 1 jam. Kalau dah tertekan dan app terbuka di skrin utama, minta pautan baru.</p>`;
 }
 
 function purgeHTML(s) {
@@ -1242,8 +1253,45 @@ document.addEventListener('submit', async (e) => {
       const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo });
       if (error && /rate limit|too many/i.test(error.message)) { toastMsg('Terlalu banyak cubaan. Cuba lagi sejam kemudian.'); return; }
       if (error && !/not found|user/i.test(error.message)) { toastMsg('Gagal hantar: ' + mesejRalat(error)); return; }
-      state.sheet = null; renderSheet();
+      state.sheet = { type: 'resetLink', email };
+      renderSheet();
       toastMsg('Kalau e-mel itu berdaftar, pautan set semula telah dihantar. Semak peti masuk & Spam.');
+      return;
+    }
+
+    if (kind === 'reset-link') {
+      const mentah = String(fd.get('pautan') || '').trim();
+      let token = null, at = null, rt = null;
+      try {
+        const u = new URL(mentah);
+        token = u.searchParams.get('token');
+        if (!token && u.hash) {
+          const h = new URLSearchParams(u.hash.replace(/^#/, ''));
+          at = h.get('access_token'); rt = h.get('refresh_token');
+        }
+      } catch (err) {
+        const m = mentah.match(/[?&]token=([^&\s]+)/);
+        if (m) token = decodeURIComponent(m[1]);
+        const ma = mentah.match(/access_token=([^&\s]+)/), mr = mentah.match(/refresh_token=([^&\s]+)/);
+        if (ma) at = decodeURIComponent(ma[1]);
+        if (mr) rt = decodeURIComponent(mr[1]);
+      }
+      let sesi = null;
+      if (token) {
+        const { data, error } = await sb.auth.verifyOtp({ token_hash: token, type: 'recovery' });
+        if (error || !data || !data.session) { toastMsg('Pautan tidak sah atau dah tamat tempoh. Minta e-mel baru.'); return; }
+        sesi = data.session;
+      } else if (at && rt) {
+        const { data, error } = await sb.auth.setSession({ access_token: at, refresh_token: rt });
+        if (error || !data || !data.session) { toastMsg('Pautan tidak sah atau dah tamat tempoh. Minta e-mel baru.'); return; }
+        sesi = data.session;
+      } else {
+        toastMsg('Pautan tidak sah. Salin semula pautan dari e-mel.');
+        return;
+      }
+      state.session = sesi; state.recovery = true; state.sheet = null;
+      render();
+      toastMsg('Pautan sah. Taip kata laluan baharu.');
       return;
     }
 
