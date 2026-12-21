@@ -98,10 +98,13 @@ Kalau tak mahu akaun berasingan, boleh guna satu akaun yang sama berdua.
 - Tekan bulatan ✓ pada item yang sudah siap → tanya untuk **buang semua bayaran** item itu (masuk Sampah).
 - Sandaran automatik: `fees_backups` (JSON semua jadual) setiap Isnin 03:00 MYT, simpan 8 salinan terakhir.
   Butang **⬇️ Sandaran** di skrin utama muat turun JSON penuh (termasuk Sampah).
+- **♻️ Pulihkan sandaran**: pilih fail `.json` sandaran, semak bilangan rekod, taip `PULIH`.
+  RPC `fees_restore(jsonb)` (`supabase/009_restore.sql`) gantikan semua jadual `fees_*` dalam satu transaksi
+  (semua-atau-tiada), simpan salinan keadaan semasa ke `fees_backups` dulu, dan sahkan rujukan/duplikat/bayaran lebih.
 - **Lupa kata laluan**: pautan di skrin log masuk hantar e-mel set semula (Supabase Auth).
   Redirect URL mesti ada dalam Supabase → Authentication → URL Configuration:
   `https://mohdzulfadhli387-glitch.github.io/Kos-sekolah-anak/`.
-- Migrasi baharu: `supabase/007_solid.sql` (Fasa 0/1) dan `supabase/008_sandaran.sql` (Fasa 2).
+- Migrasi baharu: `supabase/007_solid.sql` (Fasa 0/1), `supabase/008_sandaran.sql` (Fasa 2), `supabase/009_restore.sql` (butang pulihkan).
 - `index.html` ada CSP meta (hanya benarkan script/style sendiri + sambungan ke Supabase).
 
 ## APK Android

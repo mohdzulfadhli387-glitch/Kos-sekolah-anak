@@ -299,6 +299,8 @@ function homeHTML() {
       <button class="btn" data-act="sampah">🗑 Sampah${nSampah() ? ' (' + nSampah() + ')' : ''}</button>
       <button class="btn" data-act="backup">⬇️ Sandaran</button>
     </div>
+    <div style="height:8px"></div>
+    <button class="btn" data-act="restore">♻️ Pulihkan sandaran</button>
     ${state.backupAt ? `<p class="note center">Sandaran automatik terakhir: ${esc(new Date(state.backupAt).toLocaleDateString('ms-MY', { day: 'numeric', month: 'short', year: 'numeric' }))}</p>` : ''}
     <div style="height:6px"></div>
     <button class="btn ghost" data-act="logout">Keluar</button>
@@ -790,6 +792,7 @@ function renderSheet() {
   else if (s.type === 'pakej') inner = pakejHTML();
   else if (s.type === 'forgot') inner = forgotHTML();
   else if (s.type === 'purge') inner = purgeHTML(s);
+  else if (s.type === 'restore') inner = restoreHTML(s);
   wrap.className = 'sheet-wrap open';
   wrap.innerHTML = sheetShell(inner);
   wrap.setAttribute('aria-hidden', 'false');
@@ -818,6 +821,32 @@ function purgeHTML(s) {
     <label>Taip PADAM<input name="sah" autocomplete="off" autocapitalize="characters" required></label>
     <button class="btn danger big">Padam kekal</button>
   </form>`;
+}
+
+function restoreHTML(s) {
+  const head = sheetHead('Pulihkan sandaran', 'Gantikan semua data sekarang dengan isi fail sandaran.');
+  if (!s.data) {
+    return `${head}
+    <form data-form="restore-file">
+      <label>Pilih fail sandaran (.json)<input id="failPulih" type="file" accept=".json,application/json"></label>
+    </form>
+    <p class="note">Guna fail yang dimuat turun dengan butang ⬇️ Sandaran. Data sekarang tak diubah lagi sehingga kau tekan “Pulihkan sekarang”.</p>`;
+  }
+  const bil = a => (Array.isArray(a) ? a.length : 0);
+  const d = s.data;
+  return `${head}
+  <div class="card" style="padding:12px 14px; margin-bottom:10px">
+    <b>${esc(s.nama || 'fail sandaran')}</b>
+    <div class="muted">${bil(d.fees_children)} anak · ${bil(d.fees_items)} item · ${bil(d.fees_payments)} bayaran · ${bil(d.fees_katalog)} harga katalog</div>
+    ${d.dimuat_turun ? `<div class="muted">Dibuat: ${esc(new Date(d.dimuat_turun).toLocaleString('ms-MY'))}</div>` : ''}
+  </div>
+  <p class="muted" style="margin:0 0 8px">Semua data sekarang akan <b>diganti</b>. Salinan keadaan semasa disimpan automatik dulu. Taip <b>PULIH</b> untuk sahkan:</p>
+  <form data-form="restore">
+    <label>Taip PULIH<input name="sah" autocomplete="off" autocapitalize="characters" required></label>
+    <button class="btn danger big">Pulihkan sekarang</button>
+  </form>
+  <div style="height:8px"></div>
+  <button class="btn ghost" data-act="restore">Pilih fail lain</button>`;
 }
 
 function childFormHTML(c) {
@@ -1072,6 +1101,7 @@ document.addEventListener('click', async (e) => {
   if (act === 'sampah') { state.route = { name: 'sampah' }; state.sheet = null; render(); return; }
   if (act === 'forgot') { state.sheet = { type: 'forgot' }; renderSheet(); return; }
   if (act === 'backup') { try { muatTurunSandaran(); } catch (err) { toastMsg('Gagal muat turun sandaran.'); } return; }
+  if (act === 'restore') { state.sheet = { type: 'restore', data: null }; renderSheet(); return; }
   if (act === 'purge-child' || act === 'purge-item' || act === 'purge-pay') {
     state.sheet = { type: 'purge', kind: act.slice(6), id, label: el.dataset.label || '' };
     renderSheet(); return;
@@ -1163,6 +1193,25 @@ document.addEventListener('change', (e) => {
   if (e.target.matches('[data-change="tahun"]')) {
     state.tahun = Number(e.target.value);
     render();
+    return;
+  }
+  if (e.target.matches('#failPulih')) {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    if (f.size > 5 * 1024 * 1024) { toastMsg('Fail terlalu besar (had 5 MB).'); return; }
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const d = JSON.parse(String(reader.result || ''));
+        if (!d || typeof d !== 'object' || !Array.isArray(d.fees_children) || !Array.isArray(d.fees_items) || !Array.isArray(d.fees_payments)) throw new Error('bukan fail sandaran');
+        state.sheet = { type: 'restore', data: d, nama: f.name };
+        renderSheet();
+      } catch (err) {
+        toastMsg('Fail sandaran tidak sah.');
+      }
+    };
+    reader.onerror = () => toastMsg('Gagal baca fail.');
+    reader.readAsText(f);
   }
 });
 
@@ -1208,6 +1257,22 @@ document.addEventListener('submit', async (e) => {
       try { history.replaceState(null, '', location.pathname); } catch (err) {}
       toastMsg('Kata laluan berjaya dikemas kini.');
       await loadAll();
+      return;
+    }
+
+    if (kind === 'restore-file') {
+      return;
+    }
+
+    if (kind === 'restore') {
+      if (String(fd.get('sah') || '').trim().toUpperCase() !== 'PULIH') { toastMsg('Taip PULIH untuk sahkan.'); return; }
+      const d = state.sheet && state.sheet.type === 'restore' ? state.sheet.data : null;
+      if (!d) { toastMsg('Pilih fail sandaran dulu.'); return; }
+      const { data, error } = await sb.rpc('fees_restore', { p_data: d });
+      if (error) { toastMsg('Gagal pulih: ' + mesejRalat(error)); return; }
+      state.sheet = null;
+      await loadAll();
+      toastMsg('Data dipulihkan: ' + (data && data.children || 0) + ' anak, ' + (data && data.items || 0) + ' item, ' + (data && data.payments || 0) + ' bayaran.');
       return;
     }
 
