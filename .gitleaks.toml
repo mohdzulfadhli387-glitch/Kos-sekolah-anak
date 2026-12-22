@@ -1,0 +1,15 @@
+# Konfigurasi gitleaks untuk repositori Kos Sekolah (Pengurus Sekolah).
+# Kunci Supabase "anon" dan pustaka supabase-js yang di-vendor BUKAN rahsia:
+# kunci anon sememangnya dihantar kepada setiap pelayar dan keselamatan bergantung pada
+# Row Level Security (RLS) di pelayan (lihat supabase/*.sql). Tiada service_role key di sini.
+title = "Kos Sekolah gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Kunci awam Supabase (anon) dan pustaka pihak ketiga yang di-vendor"
+paths = [
+  '''(^|/)config\.js$''',
+  '''(^|/)lib/supabase\.js$''',
+]
