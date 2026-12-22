@@ -5,7 +5,7 @@
    ============================================================ */
 /* global supabase, CONFIG */
 
-const sb = supabase.createClient(CONFIG.supabase.url, CONFIG.supabase.anonKey);
+const sb = supabase.createClient(CONFIG.supabase.url, CONFIG.supabase.publishableKey);
 
 /* Sesi: 'pagi' = Sekolah Kebangsaan, 'agama' = Sekolah Agama,
    'menengah' = Sekolah Menengah, 'kongsi' = dipakai semua sesi (dikira sekali) */

@@ -2,8 +2,8 @@
 const CONFIG = {
   supabase: {
     url: "https://qrftnqmxclkhqossmtxs.supabase.co",
-    // Kunci awam (anon / publishable). Ini memang selamat diletak dalam kod awam:
+    // Kunci awam "publishable" Supabase (sb_publishable_...). Direka untuk pelayar dan bukan rahsia:
     // data dilindungi RLS — hanya pengguna login dalam senarai fees_users boleh baca/tulis.
-    anonKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFyZnRucW14Y2xraHFvc3NtdHhzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYyNDA3MzUsImV4cCI6MjExMTgxNjczNX0.f8KybnCA1NfV480iHPrqdpbLtUDoF8kkvq48zN7ZQCI"
+    publishableKey: "sb_publishable_sF44tpW-RNbMlVFQ07AzCQ_4RkKbOy4"
   }
 };
